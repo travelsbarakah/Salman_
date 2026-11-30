@@ -219,36 +219,57 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void stratSave(String stake, String mult, String lim) {
             sp.edit().putString("stake", String.valueOf(d(stake, 10))).putString("mult", String.valueOf((long) d(mult, 100))).putString("lim", String.valueOf(d(lim, 30))).apply();
         }
-        // update 6 and 7: strategy page (cur = the strategy whose page is open: "ea" or "sk")
-        boolean isSk() { return sp.getString("cur", "ea").equals("sk"); }
-        @JavascriptInterface public void setCur(String s) { sp.edit().putString("cur", "sk".equals(s) ? "sk" : "ea").apply(); }
+        // update 6, 7 and 8: strategy page (cur = the strategy whose page is open: ea, sk, sb, sn or bb)
+        String curId() {
+            String s = sp.getString("cur", "ea");
+            return (s.equals("sk") || Ea.isNew(s)) ? s : "ea";
+        }
+        boolean isSk() { return curId().equals("sk"); }
+        String fmt(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v); }
+        @JavascriptInterface public void setCur(String s) { sp.edit().putString("cur", (s != null && (s.equals("sk") || Ea.isNew(s))) ? s : "ea").apply(); }
         @JavascriptInterface public String live() { return sp.getString("live", "ea"); }
-        @JavascriptInterface public int tfOf(String s) { return "sk".equals(s) ? Sk.tf(sp) : sp.getInt("tf", 900); }
+        @JavascriptInterface public int tfOf(String s) { return Ea.isNew(s) ? Ea.tf(sp, s) : "sk".equals(s) ? Sk.tf(sp) : sp.getInt("tf", 900); }
+        String fonKey() { String c = curId(); return Ea.isNew(c) ? c + "_fon" : c.equals("sk") ? "sk_fon" : "fon"; }
+        int nfCur() { String c = curId(); return Ea.isNew(c) ? Ea.NF : c.equals("sk") ? Sk.NF : Strat.NF; }
         @JavascriptInterface public String flagsOn() {
-            boolean[] e = Strat.parseOn(sp.getString(isSk() ? "sk_fon" : "fon", ""));
-            int nf = isSk() ? Sk.NF : Strat.NF;
+            boolean[] e = Strat.parseOn(sp.getString(fonKey(), ""));
+            int nf = nfCur();
             StringBuilder b = new StringBuilder();
             for (int i = 0; i < nf; i++) b.append(e[i] ? '1' : '0');
             return b.toString();
         }
         @JavascriptInterface public void setFlag(int i, boolean on) {
-            int nf = isSk() ? Sk.NF : Strat.NF;
+            int nf = nfCur();
             if (i < 0 || i >= nf) return;
-            String key = isSk() ? "sk_fon" : "fon";
+            if (Ea.isNew(curId()) && i != Ea.ADX) return;   // the EA rules themselves cannot be switched off
+            String key = fonKey();
             boolean[] e = Strat.parseOn(sp.getString(key, ""));
             e[i] = on;
             StringBuilder b = new StringBuilder();
             for (int k = 0; k < Strat.NF; k++) b.append(e[k] ? '1' : '0');
             sp.edit().putString(key, b.toString()).apply();
         }
-        @JavascriptInterface public int tf() { return tfOf(sp.getString("cur", "ea")); }
+        @JavascriptInterface public int tf() { return tfOf(curId()); }
         @JavascriptInterface public void setTf(int g) {
+            String c = curId();
+            if (Ea.isNew(c)) { if (g == 60 || g == 300 || g == 900) sp.edit().putInt(c + "_tf", g).apply(); return; }
             if (isSk()) { if (g == 300 || g == 900) sp.edit().putInt("sk_tf", g).apply(); return; }
             if (g != 60 && g != 300 && g != 900 && g != 1800 && g != 3600) return;
             sp.edit().putInt("tf", g).apply();
         }
+        // symbol of the open strategy (only the three EA strategies can change it)
+        @JavascriptInterface public String sym() { return Ea.sym(sp, curId()); }
+        @JavascriptInterface public void setSym(String s) {
+            String c = curId();
+            if (Ea.isNew(c) && (Ea.GOLD.equals(s) || Ea.BTC.equals(s))) sp.edit().putString(c + "_sym", s).apply();
+        }
         // five values for the settings boxes of the open strategy
         @JavascriptInterface public String tfCfg() {
+            String c = curId();
+            if (Ea.isNew(c)) {
+                Ea.P p = Ea.params(sp, c);
+                return fmt(p.adx) + "," + p.max + "," + fmt(p.p3) + "," + fmt(p.p4) + ",";
+            }
             if (isSk()) {
                 return sp.getString("sk_as", "0") + "," + sp.getString("sk_ae", "7") + "," + sp.getString("sk_sh", "7") + "," + sp.getString("sk_eh", "11") + "," + sp.getString("sk_buf", "0.25");
             }
@@ -257,7 +278,21 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void tfSave(String a, String b, String c, String dd, String e) {
             SharedPreferences.Editor ed = sp.edit();
-            if (isSk()) {
+            String id = curId();
+            if (Ea.isNew(id)) {
+                Ea.P def = new Ea.P();
+                ed.putString(id + "_adx", String.valueOf(Math.max(0, d(a, 20))));
+                ed.putString(id + "_max", String.valueOf((int) Math.max(1, Math.min(20, d(b, id.equals(Ea.SN) ? 1 : 3)))));
+                if (id.equals(Ea.SB)) {
+                    ed.putString(id + "_p3", String.valueOf((int) Math.max(0, Math.min(500, d(c, 50)))));
+                    ed.putString(id + "_p4", String.valueOf(Math.max(1, d(dd, 1000))));
+                } else if (id.equals(Ea.SN)) {
+                    ed.putString(id + "_p3", String.valueOf((int) Math.max(1, Math.min(50, d(c, 5)))));
+                    ed.putString(id + "_p4", String.valueOf(Math.max(0.1, d(dd, 2.8))));
+                } else {
+                    ed.putString(id + "_p3", String.valueOf((int) Math.max(1, Math.min(20, d(c, 3)))));
+                }
+            } else if (isSk()) {
                 ed.putString("sk_as", String.valueOf((int) Math.max(0, Math.min(23, d(a, 0)))));
                 ed.putString("sk_ae", String.valueOf((int) Math.max(1, Math.min(24, d(b, 7)))));
                 ed.putString("sk_sh", String.valueOf((int) Math.max(0, Math.min(23, d(c, 7)))));
@@ -273,9 +308,9 @@ public class MainActivity extends Activity {
             ed.apply();
         }
         @JavascriptInterface public void backtest(int days, boolean refresh) { Backtest.start(sp, getFilesDir(), days, refresh); }
-        @JavascriptInterface public void dlAll(int days) { Backtest.downloadAll(getFilesDir(), days); }
+        @JavascriptInterface public void dlAll(int days) { Backtest.downloadAll(sp, getFilesDir(), days); }
         @JavascriptInterface public String btState() { return Backtest.state(); }
-        @JavascriptInterface public String cacheInfo() { return Backtest.info(getFilesDir(), tf()); }
+        @JavascriptInterface public String cacheInfo() { return Backtest.info(getFilesDir(), Ea.sym(sp, curId()), tf()); }
         @JavascriptInterface public void clearCache() { Backtest.clear(getFilesDir()); }
         @JavascriptInterface public String trades() { return sp.getString("trades", "[]"); }
         @JavascriptInterface public void clearTrades() { sp.edit().putString("trades", "[]").apply(); }

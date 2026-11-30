@@ -27,7 +27,7 @@ public class BotService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel("run", "Bot running", NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(new NotificationChannel("sig", "Signals", NotificationManager.IMPORTANCE_HIGH));
-        Notification n = new Notification.Builder(this, "run").setContentTitle("Gold Bot running").setContentText("Strategy on: " + (sp.getString("live", "ea").equals("sk") ? "SK gold " + Strat.tfName(Sk.tf(sp)) : "EMA + ADX gold " + Strat.tfName(sp.getInt("tf", 900)))).setSmallIcon(android.R.drawable.ic_menu_compass).build();
+        Notification n = new Notification.Builder(this, "run").setContentTitle("Gold Bot running").setContentText("Strategy on: " + liveLabel()).setSmallIcon(android.R.drawable.ic_menu_compass).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
         if (wl == null) {
@@ -262,18 +262,136 @@ public class BotService extends Service {
 
     boolean liveSk() { return sp.getString("live", "ea").equals("sk"); }
 
-    int liveTf() { return liveSk() ? Sk.tf(sp) : sp.getInt("tf", 900); }
+    String liveId() {
+        String s = sp.getString("live", "ea");
+        return (s.equals("sk") || Ea.isNew(s)) ? s : "ea";
+    }
+
+    int liveTf() {
+        String id = liveId();
+        if (Ea.isNew(id)) return Ea.tf(sp, id);
+        return liveSk() ? Sk.tf(sp) : sp.getInt("tf", 900);
+    }
+
+    String liveLabel() {
+        String id = liveId();
+        if (Ea.isNew(id)) return Ea.name(id) + " " + Ea.symName(Ea.sym(sp, id)) + " " + Strat.tfName(Ea.tf(sp, id));
+        return id.equals("sk") ? "SK gold " + Strat.tfName(Sk.tf(sp)) : "EMA + ADX gold " + Strat.tfName(sp.getInt("tf", 900));
+    }
+
+    // ------------------------------------------------------------ update 8: the three EA strategies
+
+    int openOf(String sname) {
+        int k = 0;
+        synchronized (LOCK) {
+            JSONArray a = trades();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null || !sname.equals(o.optString("s"))) continue;
+                String st = o.optString("state");
+                if (st.equals("sent") || st.equals("open")) k++;
+            }
+        }
+        return k;
+    }
+
+    void execNew(String id, String side, double entry, double vsl, long ep) throws Exception {
+        double stake = dd(sp.getString("stake", "10"), 10);
+        double mult = dd(sp.getString("mult", "100"), 100);
+        double lim = dd(sp.getString("lim", "30"), 30);
+        Ea.P p = Ea.params(sp, id);
+        String sym = Ea.sym(sp, id), sname = Ea.name(id);
+        double slUsd = Ea.safeUsd(id, stake, mult, entry, vsl);
+        String type = sp.getString("acct_type", "");
+        String why = "";
+        if (!type.equals("demo")) why = "No demo account selected (Accounts tab)";
+        else if (dv == null || !dv.trdUp) why = "Not connected to the demo account yet";
+        else if (openOf(sname) >= p.max) why = "Max " + p.max + " trades already open";
+        else if (dayPnl() <= -lim) why = "Daily loss limit reached";
+        else if (slUsd < 0.01) why = "Stop loss too small";
+        JSONObject o = new JSONObject();
+        o.put("t", ep);
+        o.put("s", sname);
+        o.put("ea", id);
+        o.put("side", side);
+        o.put("entry", entry);
+        o.put("sl", vsl);
+        o.put("vsl", vsl);
+        o.put("slUsd", slUsd);
+        o.put("tpUsd", 0);
+        o.put("cnt", 0);
+        o.put("streak", 0);
+        o.put("lastEp", ep);
+        if (!why.isEmpty()) {
+            o.put("state", "skipped");
+            o.put("note", why);
+            addTrade(o);
+            return;
+        }
+        o.put("state", "sent");
+        addTrade(o);
+        sentAt = System.currentTimeMillis();
+        dv.order(side, sym, stake, mult, slUsd, 0);
+    }
+
+    /** open trades of this strategy: run the EA exit rules on every candle that closed since, and on the live price */
+    void manageOpen(String id, Ea.Ctx k, long[] ea, int L, double curPx) {
+        if (dv == null || !dv.trdUp) return;
+        double stake = dd(sp.getString("stake", "10"), 10);
+        double mult = dd(sp.getString("mult", "100"), 100);
+        Ea.P p = Ea.params(sp, id);
+        synchronized (LOCK) {
+            JSONArray a = trades();
+            boolean ch = false;
+            for (int q = 0; q < a.length(); q++) {
+                JSONObject o = a.optJSONObject(q);
+                if (o == null || !id.equals(o.optString("ea")) || !"open".equals(o.optString("state"))) continue;
+                long cid = o.optLong("id", 0);
+                if (cid == 0 || o.optBoolean("closing", false)) continue;
+                Ea.Tr t = new Ea.Tr();
+                t.buy = "BUY".equals(o.optString("side"));
+                t.entry = o.optDouble("entry", 0);
+                t.sl = o.optDouble("vsl", 0);
+                t.cnt = o.optInt("cnt", 0);
+                t.streak = o.optInt("streak", 0);
+                long last = o.optLong("lastEp", 0);
+                double ex = Double.NaN;
+                for (int j = 0; j <= L && Double.isNaN(ex); j++) {
+                    if (ea[j] <= last) continue;
+                    ex = Ea.manage(id, t, k, j, p, stake, mult);
+                    last = ea[j];
+                }
+                if (Double.isNaN(ex) && Ea.tickSl(id, t, curPx)) ex = curPx;
+                try {
+                    o.put("vsl", t.sl);
+                    o.put("cnt", t.cnt);
+                    o.put("streak", t.streak);
+                    o.put("lastEp", last);
+                    if (!Double.isNaN(ex)) {
+                        o.put("closing", true);
+                        o.put("note", "Closed by the " + Ea.name(id) + " exit rule");
+                    }
+                } catch (Exception e) { }
+                ch = true;
+                if (!Double.isNaN(ex)) dv.close(cid);
+            }
+            if (ch) saveTrades(a);
+        }
+    }
 
     void check() throws Exception {
         if (sentAt > 0 && System.currentTimeMillis() - sentAt > 30000) onFail("No answer from Deriv");
         final int tf = liveTf();
         final boolean sk = liveSk();
+        final String lid = liveId();
+        final boolean neu = Ea.isNew(lid);
+        final String sym = Ea.sym(sp, lid);
         final CountDownLatch lt = new CountDownLatch(1);
         final String[] res = new String[1];
-        final int count = sk ? 500 : 400;
+        final int count = (sk || neu) ? 500 : 400;
         WebSocket ws = cl.newWebSocket(new Request.Builder().url(URL).build(), new WebSocketListener() {
             public void onOpen(WebSocket x, Response r) {
-                x.send("{\"ticks_history\":\"" + SYM + "\",\"adjust_start_time\":1,\"count\":" + count + ",\"end\":\"latest\",\"granularity\":" + tf + ",\"style\":\"candles\"}");
+                x.send("{\"ticks_history\":\"" + sym + "\",\"adjust_start_time\":1,\"count\":" + count + ",\"end\":\"latest\",\"granularity\":" + tf + ",\"style\":\"candles\"}");
             }
             public void onMessage(WebSocket x, String m) { res[0] = m; lt.countDown(); }
             public void onFailure(WebSocket x, Throwable e, Response r) { res[0] = "ERR " + e; lt.countDown(); }
@@ -294,6 +412,7 @@ public class BotService extends Service {
             ea[i] = k.getLong("epoch");
         }
         long ep = ea[n - 1];
+        double curPx = a.getJSONObject(a.length() - 1).getDouble("close");
         Strat.Ind x = Strat.calc(o, h, l, c);
         int L = n - 1;
         JSONArray fl = new JSONArray();
@@ -301,7 +420,25 @@ public class BotService extends Service {
         double entry, sl, tp;
         String info;
         String sname;
-        if (sk) {
+        if (neu) {
+            sname = Ea.name(lid);
+            boolean[] en = Strat.parseOn(sp.getString(lid + "_fon", ""));
+            Ea.P ep8 = Ea.params(sp, lid);
+            Ea.Ctx k = Ea.ctx(x);
+            Ea.St st = new Ea.St();
+            Ea.Res r = null;
+            for (int i = 21; i <= L; i++) r = Ea.step(lid, k, i, st, ep8, en);
+            for (int i = 0; i < Ea.NF; i++) {
+                JSONObject q = new JSONObject();
+                q.put("n", r.nm[i]); q.put("ok", r.ok[i]); q.put("v", r.dt[i]); q.put("on", i != Ea.ADX || en[i]);
+                fl.put(q);
+            }
+            fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = 0;
+            if (fire && sp.getLong(lid + "_last", 0) == ep) fire = false;
+            if (fire) sp.edit().putLong(lid + "_last", ep).apply();
+            info = Ea.symName(sym) + " " + f(c[L]) + "  |  ADX " + f(x.ax[L]) + "  |  open " + openOf(sname) + " of " + ep8.max;
+            manageOpen(lid, k, ea, L, curPx);
+        } else if (sk) {
             sname = "SK";
             boolean[] en = Strat.parseOn(sp.getString("sk_fon", ""));
             long day = ep / 86400L;
@@ -334,10 +471,10 @@ public class BotService extends Service {
         }
         String side = buy ? "BUY" : "SELL";
         if (fire) {
-            String msg = side + " @ " + f(entry) + "  SL " + f(sl) + "  TP " + f(tp) + "  (" + Strat.tfName(tf) + ")";
-            Notification nn = new Notification.Builder(this, "sig").setContentTitle("GOLD " + side + " - " + sname).setContentText(msg).setSmallIcon(android.R.drawable.ic_menu_compass).setAutoCancel(true).build();
+            String msg = side + " @ " + f(entry) + "  SL " + f(sl) + (neu ? "" : "  TP " + f(tp)) + "  (" + Strat.tfName(tf) + ")";
+            Notification nn = new Notification.Builder(this, "sig").setContentTitle((neu ? Ea.symName(sym).toUpperCase() : "GOLD") + " " + side + " - " + sname).setContentText(msg).setSmallIcon(android.R.drawable.ic_menu_compass).setAutoCancel(true).build();
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify((int) (ep % 100000), nn);
-            execute(sname, side, entry, sl, tp, ep);
+            if (neu) execNew(lid, side, entry, sl, ep); else execute(sname, side, entry, sl, tp, ep);
         }
 
         double lim = dd(sp.getString("lim", "30"), 30);
@@ -351,7 +488,7 @@ public class BotService extends Service {
         else if (!conn) note = "Connecting to the demo account...";
         JSONObject stt = new JSONObject();
         stt.put("price", c[L]); stt.put("ts", System.currentTimeMillis());
-        stt.put("flags", fl); stt.put("stage", stage); stt.put("dir", side); stt.put("tf", tf); stt.put("live", sk ? "sk" : "ea"); stt.put("info", info);
+        stt.put("flags", fl); stt.put("stage", stage); stt.put("dir", side); stt.put("tf", tf); stt.put("live", lid); stt.put("info", info);
         stt.put("dayPnl", dp); stt.put("openN", openN); stt.put("conn", conn); stt.put("note", note);
         stt.put("serr", sp.getString("serr", ""));
         sp.edit().putString("state", stt.toString()).putString("err", "").apply();

@@ -87,6 +87,9 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
   <h3>My strategies</h3>
   <div class="sc" onclick="openStrat('ea')"><div><b>EMA + ADX Gold</b><div class="mut" id="sub_ea">Off</div></div><div class="mut">&#8250;</div></div>
   <div class="sc" style="margin-top:10px" onclick="openStrat('sk')"><div><b>SK</b><div class="mut">London open range sweep</div><div class="mut" id="sub_sk">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('sb')"><div><b>Strict_1_Min_BTC</b><div class="mut">Bollinger reference candle, Bitcoin</div><div class="mut" id="sub_sb">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('sn')"><div><b>Sniper</b><div class="mut">Swing offset trigger (SwingOffsetEA)</div><div class="mut" id="sub_sn">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('bb')"><div><b>BB_BuySell_EA_v2</b><div class="mut">Bollinger band reclaim</div><div class="mut" id="sub_bb">Off</div></div><div class="mut">&#8250;</div></div>
  </div>
  <div id="s_det" style="display:none">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px">
@@ -97,6 +100,7 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
   <div class="mut" id="s_desc" style="margin-bottom:6px"></div>
   <div class="mut">Time frame</div>
   <div class="row" id="s_tfs"></div>
+  <div id="s_symw" style="display:none"><div class="mut">Market</div><div class="row" id="s_syms"></div></div>
   <div class="stg" id="s_stage">OFF</div>
   <div class="mut c" id="s_info"></div>
   <div class="mut" id="s_note" style="margin:6px 0"></div>
@@ -117,11 +121,11 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
    <div><label id="s_l4">Session end (UTC hour)</label><input id="s_eh" type="number" inputmode="numeric"></div>
   </div>
   <div id="s_x5w" style="display:none;margin-bottom:8px"><label id="s_l5">Stop buffer</label><input id="s_x5" type="number" inputmode="decimal"></div>
-  <div class="mut" style="margin-bottom:8px">Stop loss and take profit follow the strategy: risk 1 to make 2. Auto trades only run on the Demo account.</div>
+  <div class="mut" style="margin-bottom:8px"><span id="s_rule">Stop loss and take profit follow the strategy: risk 1 to make 2.</span> Auto trades only run on the Demo account.</div>
   <button class="bn" style="font-size:15px;padding:11px" onclick="saveStrat()">Save settings</button>
   <div class="err" id="berr"></div>
   <h3>Test on past data (backtest)</h3>
-  <div class="mut" style="margin-bottom:6px">Runs this strategy, with the flags, time frame and settings above, on past gold candles. Nothing is traded.</div>
+  <div class="mut" style="margin-bottom:6px">Runs this strategy, with the flags, time frame and settings above, on past candles. Nothing is traded.</div>
   <div class="mut" id="b_cache" style="margin-bottom:6px"></div>
   <div class="row" id="b_days"></div>
   <button class="bg" style="font-size:15px;padding:11px" onclick="runBt(false)">Run backtest</button>
@@ -344,6 +348,18 @@ var SD={
  ea:{name:'EMA + ADX Gold',tfs:[60,300,900,1800,3600],desc:'Trend and momentum entries with EMA and ADX. Risk 1 to make 2.',
   fl:['Trend (EMA50 vs EMA200)','ADX above minimum','ADX is rising','Buyers / sellers stronger (DI)','Price crosses EMA20','Candle colour','Inside session hours','ATR above minimum','Only one trade per candle'],
   lab:['ADX minimum','ATR minimum','Session start (UTC hour)','Session end (UTC hour)','']},
+ sb:{name:'Strict_1_Min_BTC',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: Deriv safety stop capped under the stake; the app trails a tight stop behind price (EA way). Exit: 3 same-colour candles in a row while in profit. No fixed take profit.',
+  desc:'Bollinger Bands (20, 1.5). A candle fully outside the band arms a set-up. A later candle that closes beyond that candle\'s high (buy) or low (sell) enters. Up to the max trades at once.',
+  fl:['Set-up armed (candle fully outside the band)','Candle closed beyond the reference candle','ADX above minimum'],
+  lab:['ADX minimum','Max trades at once','Set-up valid for (candles, 0 = no limit)','Stop distance (points, 1 point = 0.01)','']},
+ sn:{name:'Sniper',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: candle based and trailing (EA way), with the Deriv safety stop capped under the stake. Exit: profit-match count of 3, or 3 same-colour candles in a row. No fixed take profit.',
+  desc:'SwingOffsetEA. Finds confirmed swing highs and lows, then enters when price pushes past the swing by leg size divided by the offset divisor (above the high = SELL, below the low = BUY).',
+  fl:['Swing high and swing low known','Price touched the trigger','ADX above minimum'],
+  lab:['ADX minimum','Max open trades','Swing size (candles each side)','Offset divisor','']},
+ bb:{name:'BB_BuySell_EA_v2',tfs:[60,300,900],syms:1,tg:[2],nb:3,rule:'Stop: the app closes the trade when a candle CLOSES beyond the trigger candle low/high; Deriv only holds a safety stop capped under the stake. Exit: same-colour candles, only when in profit. No fixed take profit.',
+  desc:'Bollinger Bands (20, 1.5) reclaim. After a candle fully outside the band, a candle that closes back inside enters (below the lower band = BUY, above the upper band = SELL). Several trades at once.',
+  fl:['A candle was fully outside the band','Last candle closed back inside the band','ADX above minimum'],
+  lab:['ADX minimum','Max trades at once','Same-colour candles for the profit exit','','']},
  sk:{name:'SK',tfs:[300,900],desc:'London open range sweep: when price pokes past the Asian range and closes back inside, trade back into the range (sweep above = SELL, sweep below = BUY). Stop beyond the sweep, target 1:2, one trade a day.',
   fl:['Inside the trade window','Asian range found','Price swept past the range','Candle closed back inside the range','Only one trade per day'],
   lab:['Asian range start (UTC hour)','Asian range end (UTC hour)','Trade window start (UTC hour)','Trade window end (UTC hour)','Stop buffer (x ATR)']}
@@ -360,14 +376,21 @@ function tfChips(){
  $('s_tfs').innerHTML=TFS.filter(function(t){return ok.indexOf(t[0])>=0}).map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickStf('+t[0]+')">'+t[1]+'</div>'}).join('');
  $('b_days').innerHTML=[7,30,90].map(function(d){return '<div class="chip'+(btDays===d?' on':'')+'" onclick="pickDays('+d+')">'+d+' days</div>'}).join('');
 }
-function loadTfCfg(){var c=Bot.tfCfg().split(','),L=SD[cur].lab;
+function loadTfCfg(){var c=Bot.tfCfg().split(','),L=SD[cur].lab,nb=SD[cur].nb||4;
  ['s_adx','s_atr','s_sh','s_eh','s_x5'].forEach(function(id,i){$(id).value=c[i]||''});
  ['s_l1','s_l2','s_l3','s_l4','s_l5'].forEach(function(id,i){$(id).textContent=L[i]});
+ ['s_adx','s_atr','s_sh','s_eh'].forEach(function(id,i){$(id).parentNode.style.display=i<nb?'block':'none'});
+ $('s_rule').textContent=SD[cur].rule||'Stop loss and take profit follow the strategy: risk 1 to make 2.';
+ $('s_symw').style.display=SD[cur].syms?'block':'none';symChips();
  $('s_x5w').style.display=cur==='sk'?'block':'none';
  $('s_tfl').textContent='Settings for '+SD[cur].name+' ('+tfName(Bot.tf())+')'}
+var SYMS=[['frxXAUUSD','Gold'],['cryBTCUSD','Bitcoin']];
+function symChips(){if(!SD[cur].syms)return;var g=Bot.sym();$('s_syms').innerHTML=SYMS.map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickSym(\''+t[0]+'\')">'+t[1]+'</div>'}).join('')}
+function pickSym(sy){Bot.setSym(sy);symChips();cacheRef();ref()}
 function pickStf(g){Bot.setTf(g);loadTfCfg();tfChips();cacheRef();ref()}
 function pickDays(d){btDays=d;tfChips()}
 function togFlag(i){var on=Bot.flagsOn().charAt(i)==='1';Bot.setFlag(i,!on);ref()}
+function canTog(i){var t=SD[cur].tg;return t?t.indexOf(i)>=0:true}
 function togStrat(){
  var mine=Bot.running()&&Bot.live()===cur,on=!mine;
  if(on){if(!(parseFloat($('s_stake').value)>0)||!(parseFloat($('s_mult').value)>0)){toast('Type a stake and a multiplier first',true);return}saveAll();if(!acct||acct.account_type!=='demo')toast('Pick the Demo account in Accounts for auto trades');else if(Bot.running())toast('Switched to '+SD[cur].name+' (only one strategy runs at a time)')}
@@ -379,7 +402,7 @@ function ref(){
  var mine=r&&lv===cur,fresh=tsOk&&s.live===cur;
  var stage=!mine?'off':(!fresh?'check':(s.stage||'waiting'));
  $('s_list').style.display=sview==='list'?'block':'none';$('s_det').style.display=sview==='det'?'block':'none';
- ['ea','sk'].forEach(function(k){var on=r&&lv===k,f2=tsOk&&s.live===k;$('sub_'+k).textContent=(on?('On - '+(!f2?'checking...':(STG[s.stage]||'waiting'))):'Off')+'  |  '+tfName(Bot.tfOf(k))});
+ ['ea','sk','sb','sn','bb'].forEach(function(k){var on=r&&lv===k,f2=tsOk&&s.live===k;$('sub_'+k).textContent=(on?('On - '+(!f2?'checking...':(STG[s.stage]||'waiting'))):'Off')+'  |  '+tfName(Bot.tfOf(k))});
  if(sview!=='det')return;
  $('s_sw').className='sw'+(mine?' on':'');$('s_onl').textContent=mine?'ON':'OFF';
  $('s_stage').className='stg '+(mine?stage:'');
@@ -391,14 +414,14 @@ function ref(){
   var on=fon.charAt(i)==='1',f=live?live[i]:null;
   var mk=!on?'<b class="mut">&#8211;</b>':(f?'<b class="'+(f.ok?'g':'r')+'">'+(f.ok?'&#10004;':'&#10008;')+'</b>':'<b class="mut">&#8226;</b>');
   var sub=!on?'switched off - not needed':(f?f.v:'');
-  return '<div class="fl" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="'+(on?'':'opacity:.5')+'">'+mk+esc(f&&on?f.n:nm)+(sub?'<div class="mut" style="margin-left:22px">'+esc(sub)+'</div>':'')+'</div><div class="sw'+(on?' on':'')+'" onclick="togFlag('+i+')"><i></i></div></div>'}).join('');
+  return '<div class="fl" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="'+(on?'':'opacity:.5')+'">'+mk+esc(f&&on?f.n:nm)+(sub?'<div class="mut" style="margin-left:22px">'+esc(sub)+'</div>':'')+'</div>'+(canTog(i)?'<div class="sw'+(on?' on':'')+'" onclick="togFlag('+i+')"><i></i></div>':'')+'</div>'}).join('');
  $('berr').textContent=Bot.err()||s.serr||'';
  var dp=s.dayPnl||0;$('s_day').textContent=r?('Today: '+(dp>=0?'+':'')+dp.toFixed(2)+' $'):'';
  var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
  $('s_trades').innerHTML=a.length?a.map(function(x){
   var st=x.state,cls=st==='closed'?(x.profit>=0?'win':'loss'):'',pl=(x.profit!==undefined)?'<span class="pl '+(x.profit>=0?'g':'r')+'">'+(x.profit>=0?'+':'')+x.profit.toFixed(2)+' $</span>':'';
   var lab=st==='closed'?'Closed':st==='open'?'Open':st==='sent'?'Sending':st==='failed'?'Failed':'Skipped';
-  return '<div class="card '+cls+'"><div class="r1"><b>'+esc(x.side)+' '+x.entry.toFixed(2)+'</b>'+pl+'</div><div class="mut">'+esc(x.s||'EMA + ADX')+' - '+lab+' - '+new Date(x.t*1000).toLocaleString()+'</div><div class="mut">SL $'+x.slUsd.toFixed(2)+'  TP $'+x.tpUsd.toFixed(2)+(x.note?'<br>'+esc(x.note):'')+'</div></div>'}).join(''):'<div class="mut c">No trades yet</div>';
+  return '<div class="card '+cls+'"><div class="r1"><b>'+esc(x.side)+' '+x.entry.toFixed(2)+'</b>'+pl+'</div><div class="mut">'+esc(x.s||'EMA + ADX')+' - '+lab+' - '+new Date(x.t*1000).toLocaleString()+'</div><div class="mut">SL $'+x.slUsd.toFixed(2)+(x.tpUsd>0?'  TP $'+x.tpUsd.toFixed(2):'  (exit by the EA rules)')+(x.note?'<br>'+esc(x.note):'')+'</div></div>'}).join(''):'<div class="mut c">No trades yet</div>';
 }
 function cacheRef(){var c={};try{c=JSON.parse(Bot.cacheInfo())}catch(e){}var n=tfName(Bot.tf());
  $('b_cache').textContent=c.count?('Saved '+n+' candles: '+c.count+' (about '+c.days+' days), updated '+new Date(c.upd).toLocaleString()+'. A test only adds the newest ones.'):('Nothing saved yet for '+n+'. The first test downloads and saves it.')}
@@ -430,8 +453,8 @@ function showBt(r){
  h+='<div class="mut">Signals found: '+r.signals+(sk.length?'. Not taken: '+esc(sk.join(', ')):'')+(r.unfinished?'. 1 trade still open at the end of the data (not counted)':'')+'</div>';
  if(r.trades===0)h+='<div class="mut" style="margin:6px 0">No trades. Try another time frame, or switch off a flag.</div>';
  else h+='<h3>Profit curve</h3><canvas id="b_cv" style="height:120px"></canvas>';
- h+='<div class="mut" style="margin:8px 0">Stake $'+r.stake+', multiplier '+r.mult+', daily loss limit $'+r.lim+'. No spread, fees or slippage. If one candle touches both stop loss and take profit, the test counts a loss. Past results do not promise the future.</div>';
- if(r.list&&r.list.length){h+='<h3>Last '+r.list.length+' test trades</h3>'+r.list.map(function(x){return '<div class="card '+(x.win?'win':'loss')+'"><div class="r1"><b>'+x.side+' '+x.entry.toFixed(2)+'</b><span class="pl '+(x.win?'g':'r')+'">'+(x.pl>=0?'+':'')+x.pl.toFixed(2)+' $</span></div><div class="mut">'+(x.win?'Take profit':'Stop loss')+' - '+new Date(x.t*1000).toLocaleString()+'</div><div class="mut">SL '+x.sl.toFixed(2)+'  TP '+x.tp.toFixed(2)+'</div></div>'}).join('')}
+ h+='<div class="mut" style="margin:8px 0">Stake $'+r.stake+', multiplier '+r.mult+', daily loss limit $'+r.lim+'. No spread, fees or slippage. If one candle touches both stop loss and take profit, the test counts a loss. EA strategies exit at the candle close or at the stop level. Past results do not promise the future.</div>';
+ if(r.list&&r.list.length){h+='<h3>Last '+r.list.length+' test trades</h3>'+r.list.map(function(x){return '<div class="card '+(x.win?'win':'loss')+'"><div class="r1"><b>'+x.side+' '+x.entry.toFixed(2)+'</b><span class="pl '+(x.win?'g':'r')+'">'+(x.pl>=0?'+':'')+x.pl.toFixed(2)+' $</span></div><div class="mut">'+(x.tp>0?(x.win?'Take profit':'Stop loss'):(x.win?'Closed in profit':'Closed in loss'))+' - '+new Date(x.t*1000).toLocaleString()+'</div><div class="mut">'+(x.tp>0?'SL '+x.sl.toFixed(2)+'  TP '+x.tp.toFixed(2):'First stop '+x.sl.toFixed(2))+'</div></div>'}).join('')}
  $('b_res').innerHTML=h;
  if(r.trades>0)drawEq(r.eq);
 }
