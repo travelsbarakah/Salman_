@@ -33,7 +33,7 @@ button{border:0;border-radius:12px;color:#fff;font-weight:bold;font-size:20px;pa
 .sm{font-size:14px;padding:9px;background:#30363d}.sm.rd{background:#da3633}
 h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 .nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
-.nav div{flex:1;text-align:center;padding:17px 0;font-size:15px}
+.nav div{flex:1;text-align:center;padding:17px 0;font-size:13px}
 .nav div.on{color:#58a6ff;font-weight:bold}
 #toast{position:fixed;left:12px;right:12px;bottom:78px;padding:12px;border-radius:10px;display:none;z-index:20;font-size:15px}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
@@ -45,7 +45,7 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 <div class="top"><b>Gold Bot</b><span id="badge" class="badge">Not connected</span></div>
 
 <div id="p_trade" class="page">
- <div class="row" id="accs"></div>
+ <div class="row"><div class="acc" id="curacct" style="flex:1">No account selected</div><div class="chip" onclick="tab('acc')">Change</div></div>
  <div class="row" id="syms"></div>
  <div class="row" id="tfs"></div>
  <div class="lp" id="lp">--</div>
@@ -60,6 +60,12 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
  <div class="two"><button class="bg" onclick="go('BUY')">BUY</button><button class="br" onclick="go('SELL')">SELL</button></div>
  <h3>Open trades</h3>
  <div id="opens"><div class="mut c">No open trades</div></div>
+</div>
+
+<div id="p_acc" class="page">
+ <button class="bn" style="font-size:16px;padding:12px;margin-bottom:10px" onclick="refAcc()">Refresh accounts</button>
+ <div class="mut" style="margin-bottom:8px">Tap an account to trade with it. Only Deriv trading (Options) accounts are listed; MT5 accounts cannot be traded through this API.</div>
+ <div id="acclist"><div class="mut c">Not loaded yet. Save your App ID and token in Settings, then tap Refresh.</div></div>
 </div>
 
 <div id="p_hist" class="page">
@@ -97,7 +103,7 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
  <button class="bn" style="font-size:15px;padding:11px;margin-top:10px" onclick="Bot.battery()">Allow background (battery)</button>
 </div>
 
-<div class="nav"><div id="n_trade" onclick="tab('trade')">Trade</div><div id="n_hist" onclick="tab('hist')">History</div><div id="n_bot" onclick="tab('bot')">Bot</div><div id="n_set" onclick="tab('set')">Settings</div></div>
+<div class="nav"><div id="n_trade" onclick="tab('trade')">Trade</div><div id="n_acc" onclick="tab('acc')">Accounts</div><div id="n_hist" onclick="tab('hist')">History</div><div id="n_bot" onclick="tab('bot')">Bot</div><div id="n_set" onclick="tab('set')">Settings</div></div>
 <div id="toast"></div>
 <div class="ov" id="modal"><div class="box"><p id="mmsg"></p><div class="two"><button class="bn" id="mno">Cancel</button><button class="bg" id="mok">OK</button></div></div></div>
 <div class="ov" id="modal2"><div class="box"><p id="m2msg"></p>
@@ -120,7 +126,7 @@ function symName(s){for(var i=0;i<SYMS.length;i++)if(SYMS[i][0]===s)return SYMS[
 function toast(m,bad){var t=$('toast');t.textContent=m;t.style.background=bad?'#8e1b1b':'#1f6f33';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(function(){t.style.display='none'},4500)}
 function ask(msg,label,cb){$('mmsg').textContent=msg;$('mok').textContent=label;$('modal').style.display='flex';$('mok').onclick=function(){$('modal').style.display='none';cb()};$('mno').onclick=function(){$('modal').style.display='none'}}
 
-function tab(n){page=n;['trade','hist','bot','set'].forEach(function(x){$('p_'+x).style.display=x===n?'block':'none';$('n_'+x).className=x===n?'on':''});if(n==='trade')setTimeout(draw,50);if(n==='bot')ref();if(n==='hist'&&acct)Bot.history()}
+function tab(n){page=n;['trade','acc','hist','bot','set'].forEach(function(x){$('p_'+x).style.display=x===n?'block':'none';$('n_'+x).className=x===n?'on':''});if(n==='trade')setTimeout(draw,50);if(n==='bot')ref();if(n==='hist'&&acct)Bot.history()}
 
 function chips(){
  $('syms').innerHTML=SYMS.map(function(s){return '<div class="chip'+(s[0]===sym?' on':'')+'" onclick="pickSym(\''+s[0]+'\')">'+s[1]+'</div>'}).join('');
@@ -165,24 +171,36 @@ function onPub(m){
 
 function showAcct(){
  var b=$('badge');
- if(!acct){b.className='badge';b.textContent='Not connected';return}
+ if(!acct){b.className='badge';b.textContent='Not connected';$('curacct').textContent='No account selected';return}
  var up=link==='up';
  b.className='badge '+(acct.account_type==='real'?'real':'demo');
  b.textContent=(acct.account_type==='real'?'REAL ':'DEMO ')+(bal!==null?bal.toFixed(2)+' '+cur:'')+(up?'':' ...');
+ $('curacct').innerHTML='<b>'+(acct.account_type==='real'?'REAL':'DEMO')+'</b> '+esc(acct.account_id)+(up?'':'  (connecting...)');
+ if(accounts.length)renderAccs();
 }
 function renderAccs(){
- $('accs').innerHTML=accounts.map(function(a,i){var real=a.account_type==='real';return '<div class="acc '+(real?'real':'')+(acct&&acct.account_id===a.account_id?' on':'')+'" onclick="pickAcct('+i+')"><b>'+(real?'REAL':'DEMO')+'</b> '+esc(a.account_id)+'<br>'+esc(a.balance)+' '+esc(a.currency)+'</div>'}).join('');
+ if(!accounts.length){$('acclist').innerHTML='<div class="mut c">No accounts loaded</div>';return}
+ $('acclist').innerHTML=accounts.map(function(a,i){
+  var real=a.account_type==='real',on=acct&&acct.account_id===a.account_id;
+  var st=on?(link==='up'?'Connected':'Connecting...'):'Tap to use';
+  return '<div class="card" style="border-color:'+(real?'#da3633':'#2ea043')+';'+(on?'background:#1b2433;':'')+'" onclick="pickAcct('+i+')"><div class="r1"><b>'+(real?'REAL':'DEMO')+'</b><span class="'+(on?'g':'mut')+'">'+st+'</span></div><div style="font-size:18px;margin:4px 0">'+esc(a.account_id)+'</div><div class="mut">Balance '+esc(a.balance)+' '+esc(a.currency)+(a.status&&a.status!=='active'?'  |  '+esc(a.status):'')+'</div></div>';
+ }).join('');
+}
+function refAcc(){
+ var c={};try{c=JSON.parse(Bot.creds())}catch(e){}
+ if(!c.hasToken||!c.appId){toast('Save App ID and token in Settings first',true);tab('set');return}
+ toast('Loading accounts...');Bot.login();
 }
 function onAccounts(list){
  accounts=list;
- if(!list.length){$('accs').innerHTML='<div class="mut">No accounts found for this token</div>';toast('No accounts found',true);return}
+ if(!list.length){renderAccs();toast('No accounts found for this token',true);tab('acc');return}
  renderAccs();
- toast('Tap the DEMO or REAL account to connect');
- tab('trade');
+ toast('Choose the account to trade with');
+ tab('acc');
 }
 function pickAcct(i){
  var a=accounts[i];if(!a)return;
- var go2=function(){acct=a;bal=null;cur=a.currency||'USD';opens={};renderOpens();showAcct();renderAccs();Bot.useAccount(a.account_id,a.account_type,cur);};
+ var go2=function(){acct=a;bal=null;cur=a.currency||'USD';opens={};renderOpens();link='connecting';showAcct();renderAccs();Bot.useAccount(a.account_id,a.account_type,cur);tab('trade');};
  if(a.account_type==='real')ask('Connect the REAL account '+a.account_id+'? Trades will use real money.','Use REAL',go2);else go2();
 }
 
