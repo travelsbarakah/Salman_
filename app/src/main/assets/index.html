@@ -1,0 +1,281 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#262c36;--tx:#e6edf3;--mut:#8b949e;--g:#2ea043;--r:#f85149;--y:#d29922}
+*{box-sizing:border-box}
+body{margin:0;font-family:sans-serif;background:var(--bg);color:var(--tx);padding-bottom:66px}
+.top{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:var(--card);position:sticky;top:0;z-index:5}
+.top b{font-size:18px}
+.badge{padding:5px 10px;border-radius:12px;font-size:13px;font-weight:bold;background:#444}
+.badge.demo{background:#1f6f33}.badge.real{background:#a1261f}
+.page{padding:12px;display:none}
+.row{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.chip{padding:9px 13px;border-radius:18px;background:var(--card);border:1px solid var(--line);font-size:14px}
+.chip.on{background:#1f3a5f;border-color:#3b82f6}
+.acc{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:13px;flex:1;min-width:140px}
+.acc.on{border-color:#3b82f6}
+.acc.real{border-color:#a1261f}
+canvas{width:100%;height:270px;background:#0b0f14;border-radius:10px;display:block}
+.lp{font-size:26px;font-weight:bold;margin:6px 0}
+.mut{color:var(--mut);font-size:13px}
+.c{text-align:center;padding:10px}
+.err{color:var(--r);font-size:13px;margin:6px 0;word-break:break-word}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+label{font-size:12px;color:var(--mut)}
+input{width:100%;padding:11px;margin-top:3px;font-size:17px;border-radius:8px;border:1px solid #444;background:#0d1117;color:#fff}
+button{border:0;border-radius:12px;color:#fff;font-weight:bold;font-size:20px;padding:16px;width:100%}
+.bg{background:var(--g)}.br{background:#da3633}.bn{background:#444}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--card);border-radius:10px;padding:11px;margin-bottom:9px;border-left:5px solid #888}
+.card.win,.card.BUY{border-color:var(--g)}.card.loss,.card.SELL{border-color:var(--r)}
+.r1{display:flex;justify-content:space-between;font-size:16px}
+.pl{font-weight:bold}.g{color:#3fb950}.r{color:var(--r)}
+.btns{display:flex;gap:8px;margin-top:8px}
+.sm{font-size:14px;padding:9px;background:#30363d}.sm.rd{background:#da3633}
+h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
+.nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
+.nav div{flex:1;text-align:center;padding:17px 0;font-size:15px}
+.nav div.on{color:#58a6ff;font-weight:bold}
+#toast{position:fixed;left:12px;right:12px;bottom:78px;padding:12px;border-radius:10px;display:none;z-index:20;font-size:15px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
+.box{background:var(--card);border-radius:14px;padding:18px;width:100%;max-width:420px}
+.box p{font-size:16px;margin:0 0 14px}
+.price{font-size:44px;font-weight:bold;text-align:center;margin:8px 0}
+.line{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #222}
+</style></head><body>
+<div class="top"><b>Gold Bot</b><span id="badge" class="badge">Not connected</span></div>
+
+<div id="p_trade" class="page">
+ <div class="row" id="accs"></div>
+ <div class="row" id="syms"></div>
+ <div class="row" id="tfs"></div>
+ <div class="lp" id="lp">--</div>
+ <canvas id="cv"></canvas>
+ <div class="err" id="cerr"></div>
+ <div class="grid">
+  <div><label>Stake ($)</label><input id="stake" type="number" inputmode="decimal" value="1"></div>
+  <div><label>Multiplier</label><input id="mult" type="number" inputmode="decimal" value="100"></div>
+  <div><label>Stop loss ($ loss)</label><input id="sl" type="number" inputmode="decimal" placeholder="none"></div>
+  <div><label>Take profit ($ gain)</label><input id="tp" type="number" inputmode="decimal" placeholder="none"></div>
+ </div>
+ <div class="two"><button class="bg" onclick="go('BUY')">BUY</button><button class="br" onclick="go('SELL')">SELL</button></div>
+ <h3>Open trades</h3>
+ <div id="opens"><div class="mut c">No open trades</div></div>
+</div>
+
+<div id="p_hist" class="page">
+ <button class="bn" style="font-size:16px;padding:12px" onclick="Bot.history()">Refresh history</button>
+ <div class="mut c" id="htot"></div>
+ <div id="hlist"><div class="mut c">Tap Refresh (account must be connected)</div></div>
+</div>
+
+<div id="p_bot" class="page">
+ <div class="price" id="price">--</div>
+ <div class="c" id="st">Stopped</div>
+ <div class="line"><span>Trend</span><b id="tr">--</b></div>
+ <div class="line"><span>ADX</span><b id="ax">--</b></div>
+ <div class="line"><span>ATR</span><b id="at">--</b></div>
+ <div class="line"><span>Session</span><b id="se">--</b></div>
+ <button id="btn" class="bg" style="margin-top:14px" onclick="tg()">START</button>
+ <div class="err" id="berr"></div>
+ <h3>Signals (gold 15 minute screener)</h3>
+ <div id="list"></div>
+</div>
+
+<div id="p_set" class="page">
+ <h3>Deriv connection</h3>
+ <label>App ID (from developers.deriv.com, PAT type)</label><input id="appid" type="text" inputmode="numeric" style="margin-bottom:10px">
+ <label>Personal access token (trade scope, stays on this phone)</label><input id="pat" type="password" style="margin-bottom:10px">
+ <button class="bg" style="font-size:17px;padding:13px" onclick="saveConn()">SAVE AND CONNECT</button>
+ <div class="mut" id="tokstate" style="margin:8px 0"></div>
+ <button class="bn" style="font-size:15px;padding:11px" onclick="forget()">Remove saved token</button>
+ <h3>Screener settings</h3>
+ <label>ADX minimum</label><input id="a" type="number" style="margin-bottom:8px">
+ <label>ATR minimum (price units)</label><input id="b" type="number" style="margin-bottom:8px">
+ <label>Start hour (UTC)</label><input id="c" type="number" style="margin-bottom:8px">
+ <label>End hour (UTC)</label><input id="d" type="number" style="margin-bottom:12px">
+ <button class="bg" style="font-size:17px;padding:13px" onclick="sv()">SAVE SCREENER</button>
+ <button class="bn" style="font-size:15px;padding:11px;margin-top:10px" onclick="Bot.battery()">Allow background (battery)</button>
+</div>
+
+<div class="nav"><div id="n_trade" onclick="tab('trade')">Trade</div><div id="n_hist" onclick="tab('hist')">History</div><div id="n_bot" onclick="tab('bot')">Bot</div><div id="n_set" onclick="tab('set')">Settings</div></div>
+<div id="toast"></div>
+<div class="ov" id="modal"><div class="box"><p id="mmsg"></p><div class="two"><button class="bn" id="mno">Cancel</button><button class="bg" id="mok">OK</button></div></div></div>
+<div class="ov" id="modal2"><div class="box"><p id="m2msg"></p>
+ <label>Stop loss ($ loss)</label><input id="e_sl" type="number" inputmode="decimal" placeholder="blank = keep, 0 = remove" style="margin-bottom:10px">
+ <label>Take profit ($ gain)</label><input id="e_tp" type="number" inputmode="decimal" placeholder="blank = keep, 0 = remove" style="margin-bottom:14px">
+ <div class="two"><button class="bn" id="m2no">Cancel</button><button class="bg" id="m2ok">Update</button></div></div></div>
+
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+
+var SYMS=[['frxXAUUSD','Gold'],['cryBTCUSD','Bitcoin']];
+var TFS=[[60,'M1'],[300,'M5'],[900,'M15'],[3600,'H1']];
+var sym=ls('sym')||'frxXAUUSD',gran=parseInt(ls('gran')||'60',10);
+var candles=[],accounts=[],acct=null,bal=null,cur='USD',opens={},link='';
+var page='trade';
+
+function symName(s){for(var i=0;i<SYMS.length;i++)if(SYMS[i][0]===s)return SYMS[i][1];return s||'?'}
+function toast(m,bad){var t=$('toast');t.textContent=m;t.style.background=bad?'#8e1b1b':'#1f6f33';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(function(){t.style.display='none'},4500)}
+function ask(msg,label,cb){$('mmsg').textContent=msg;$('mok').textContent=label;$('modal').style.display='flex';$('mok').onclick=function(){$('modal').style.display='none';cb()};$('mno').onclick=function(){$('modal').style.display='none'}}
+
+function tab(n){page=n;['trade','hist','bot','set'].forEach(function(x){$('p_'+x).style.display=x===n?'block':'none';$('n_'+x).className=x===n?'on':''});if(n==='trade')setTimeout(draw,50);if(n==='bot')ref();if(n==='hist'&&acct)Bot.history()}
+
+function chips(){
+ $('syms').innerHTML=SYMS.map(function(s){return '<div class="chip'+(s[0]===sym?' on':'')+'" onclick="pickSym(\''+s[0]+'\')">'+s[1]+'</div>'}).join('');
+ $('tfs').innerHTML=TFS.map(function(t){return '<div class="chip'+(t[0]===gran?' on':'')+'" onclick="pickTf('+t[0]+')">'+t[1]+'</div>'}).join('');
+}
+function pickSym(s){sym=s;candles=[];ls('sym',s);chips();draw();Bot.chart(sym,String(gran))}
+function pickTf(g){gran=g;candles=[];ls('gran',String(g));chips();draw();Bot.chart(sym,String(gran))}
+
+function draw(){
+ var cv=$('cv'),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ if(!W||!H)return;
+ if(cv.width!==Math.round(W*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+ var x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+ var n=Math.min(candles.length,70);
+ if(!n){x.fillStyle='#8b949e';x.font='14px sans-serif';x.fillText('Waiting for prices...',12,24);return}
+ var v=candles.slice(candles.length-n),hi=-1e18,lo=1e18,i;
+ for(i=0;i<n;i++){if(v[i].h>hi)hi=v[i].h;if(v[i].l<lo)lo=v[i].l}
+ var pad=(hi-lo)*0.08||1;hi+=pad;lo-=pad;
+ var pw=62,cw=(W-pw)/n,top=6,bot=H-6;
+ function Y(p){return top+(hi-p)/(hi-lo)*(bot-top)}
+ x.font='11px sans-serif';x.textAlign='left';
+ for(i=0;i<=4;i++){var p=lo+(hi-lo)*i/4,yy=Y(p);x.strokeStyle='#222a34';x.lineWidth=1;x.beginPath();x.moveTo(0,yy);x.lineTo(W-pw,yy);x.stroke();x.fillStyle='#8b949e';x.fillText(p.toFixed(2),W-pw+4,yy+4)}
+ for(i=0;i<n;i++){var c=v[i],cx=i*cw+cw/2,up=c.c>=c.o;x.strokeStyle=up?'#2ea043':'#f85149';x.fillStyle=x.strokeStyle;x.beginPath();x.moveTo(cx,Y(c.h));x.lineTo(cx,Y(c.l));x.stroke();var bt=Y(Math.max(c.o,c.c)),bh=Math.max(1,Math.abs(Y(c.o)-Y(c.c)));x.fillRect(cx-cw*0.35,bt,cw*0.7,bh)}
+ var last=v[n-1].c,ly=Y(last);
+ x.setLineDash([4,3]);x.strokeStyle='#d29922';x.beginPath();x.moveTo(0,ly);x.lineTo(W-pw,ly);x.stroke();x.setLineDash([]);
+ x.fillStyle='#d29922';x.fillRect(W-pw,ly-9,pw,18);x.fillStyle='#000';x.fillText(last.toFixed(2),W-pw+4,ly+4);
+ $('lp').textContent=symName(sym)+'  '+last.toFixed(2);
+}
+
+function onPub(m){
+ if(m.error){$('cerr').textContent='Chart: '+(m.error.message||m.error.code||'error');return}
+ if(m.msg_type==='candles'&&m.candles){
+  $('cerr').textContent='';
+  candles=m.candles.map(function(k){return{t:+k.epoch,o:+k.open,h:+k.high,l:+k.low,c:+k.close}});
+ }else if(m.msg_type==='ohlc'&&m.ohlc){
+  var o=m.ohlc,t=+o.open_time,k={t:t,o:+o.open,h:+o.high,l:+o.low,c:+o.close},L=candles[candles.length-1];
+  if(L&&L.t===t)candles[candles.length-1]=k;else if(!L||t>L.t)candles.push(k);
+ }else return;
+ if(candles.length>400)candles=candles.slice(-300);
+ if(page==='trade')draw();
+}
+
+function showAcct(){
+ var b=$('badge');
+ if(!acct){b.className='badge';b.textContent='Not connected';return}
+ var up=link==='up';
+ b.className='badge '+(acct.account_type==='real'?'real':'demo');
+ b.textContent=(acct.account_type==='real'?'REAL ':'DEMO ')+(bal!==null?bal.toFixed(2)+' '+cur:'')+(up?'':' ...');
+}
+function renderAccs(){
+ $('accs').innerHTML=accounts.map(function(a,i){var real=a.account_type==='real';return '<div class="acc '+(real?'real':'')+(acct&&acct.account_id===a.account_id?' on':'')+'" onclick="pickAcct('+i+')"><b>'+(real?'REAL':'DEMO')+'</b> '+esc(a.account_id)+'<br>'+esc(a.balance)+' '+esc(a.currency)+'</div>'}).join('');
+}
+function onAccounts(list){
+ accounts=list;
+ if(!list.length){$('accs').innerHTML='<div class="mut">No accounts found for this token</div>';toast('No accounts found',true);return}
+ renderAccs();
+ toast('Tap the DEMO or REAL account to connect');
+ tab('trade');
+}
+function pickAcct(i){
+ var a=accounts[i];if(!a)return;
+ var go2=function(){acct=a;bal=null;cur=a.currency||'USD';opens={};renderOpens();showAcct();renderAccs();Bot.useAccount(a.account_id,a.account_type,cur);};
+ if(a.account_type==='real')ask('Connect the REAL account '+a.account_id+'? Trades will use real money.','Use REAL',go2);else go2();
+}
+
+function onTrd(m){
+ if(m.error){toast(m.error.message||m.error.code||'Error',true);return}
+ var t=m.msg_type;
+ if(t==='balance'&&m.balance){bal=Number(m.balance.balance);cur=m.balance.currency||cur;showAcct()}
+ else if(t==='proposal_open_contract'){
+  var c=m.proposal_open_contract;
+  if(c&&c.contract_id){
+   var done=c.is_sold||c.is_expired||c.status==='sold'||c.status==='won'||c.status==='lost';
+   if(done){if(opens[c.contract_id]){toast('Closed #'+c.contract_id+'   P/L '+c.profit,Number(c.profit)<0);delete opens[c.contract_id]}}
+   else opens[c.contract_id]=c;
+   renderOpens();
+  }
+ }
+ else if(t==='buy'&&m.buy){toast('Order placed #'+m.buy.contract_id)}
+ else if(t==='sell'){toast('Close sent')}
+ else if(t==='contract_update'){toast('SL / TP updated')}
+ else if(t==='profit_table'){renderHist(m.profit_table)}
+}
+function renderOpens(){
+ var ids=Object.keys(opens);
+ $('opens').innerHTML=ids.length?ids.map(function(id){
+  var c=opens[id],p=Number(c.profit||0),up=/UP/.test(c.contract_type||'');
+  return '<div class="card '+(p>=0?'win':'loss')+'"><div class="r1"><b>'+(up?'BUY':'SELL')+' '+esc(symName(c.underlying_symbol||c.underlying||''))+'</b><span class="pl '+(p>=0?'g':'r')+'">'+(p>=0?'+':'')+p.toFixed(2)+'</span></div><div class="mut">Stake '+esc(c.buy_price)+'  |  #'+esc(id)+'</div><div class="btns"><button class="sm" onclick="editPos(\''+id+'\')">SL / TP</button><button class="sm rd" onclick="closePos(\''+id+'\')">Close</button></div></div>';
+ }).join(''):'<div class="mut c">No open trades</div>';
+}
+function closePos(id){ask('Close this trade now?','Close',function(){Bot.close(String(id))})}
+function editPos(id){
+ $('m2msg').textContent='Change SL / TP of trade #'+id;$('e_sl').value='';$('e_tp').value='';$('modal2').style.display='flex';
+ $('m2no').onclick=function(){$('modal2').style.display='none'};
+ $('m2ok').onclick=function(){$('modal2').style.display='none';Bot.edit(String(id),$('e_sl').value,$('e_tp').value)};
+}
+function renderHist(pt){
+ var a=(pt&&pt.transactions)||[],tot=0;
+ $('hlist').innerHTML=a.length?a.map(function(x){
+  var p=Number(x.sell_price||0)-Number(x.buy_price||0);tot+=p;
+  var when=x.sell_time?new Date(Number(x.sell_time)*1000).toLocaleString():'';
+  return '<div class="card '+(p>=0?'win':'loss')+'"><div class="r1"><b>#'+esc(x.contract_id||'')+'</b><span class="pl '+(p>=0?'g':'r')+'">'+(p>=0?'+':'')+p.toFixed(2)+'</span></div><div class="mut">'+esc(x.longcode||x.shortcode||'')+'</div><div class="mut">Stake '+esc(x.buy_price)+'  |  Sold '+esc(x.sell_price)+'  |  '+esc(when)+'</div></div>';
+ }).join(''):'<div class="mut c">No trades yet</div>';
+ $('htot').textContent=a.length?('Last '+a.length+' trades:  '+(tot>=0?'+':'')+tot.toFixed(2)+' '+cur):'';
+}
+
+function go(side){
+ if(!acct){toast('Connect an account first (Settings)',true);return}
+ var st=$('stake').value,mu=$('mult').value,sl=$('sl').value,tp=$('tp').value;
+ if(!(parseFloat(st)>0)||!(parseFloat(mu)>0)){toast('Type stake and multiplier',true);return}
+ ls('stake',st);ls('mult',mu);ls('sl',sl);ls('tp',tp);
+ var run=function(){Bot.order(side,sym,st,mu,sl||'0',tp||'0');toast('Sending '+side+'...')};
+ if(acct.account_type==='real')ask('REAL MONEY: '+side+' '+symName(sym)+', stake '+st+', x'+mu+'?',side,run);else run();
+}
+
+function onEv(ch,s){
+ var m;try{m=JSON.parse(s)}catch(e){m=s}
+ if(ch==='pub')onPub(m);
+ else if(ch==='trd')onTrd(m);
+ else if(ch==='accounts')onAccounts(m);
+ else if(ch==='err')toast(m,true);
+ else if(ch==='status'){var p=String(m).split('|');if(p[0]==='trade'){link=p[1];showAcct()}}
+}
+
+function saveConn(){
+ var a=$('appid').value.trim(),t=$('pat').value.trim();
+ if(!a){toast('Type the App ID',true);return}
+ Bot.saveCreds(a,t);$('pat').value='';credState();
+ toast('Connecting...');Bot.login();
+}
+function forget(){Bot.forgetToken();credState();toast('Token removed from this phone')}
+function credState(){var c={};try{c=JSON.parse(Bot.creds())}catch(e){}
+ $('appid').value=c.appId||'';$('tokstate').textContent=c.hasToken?'A token is saved on this phone.':'No token saved yet.';return c}
+
+function ref(){
+ var s={};try{s=JSON.parse(Bot.state())}catch(e){}
+ $('price').textContent=s.price?s.price.toFixed(2):'--';
+ $('tr').textContent=s.trend||'--';$('ax').textContent=s.adx?s.adx.toFixed(1):'--';$('at').textContent=s.atr?s.atr.toFixed(2):'--';
+ $('se').textContent=s.ses===undefined?'--':(s.ses?'Open':'Closed');
+ var r=Bot.running();$('btn').textContent=r?'STOP':'START';$('btn').className=r?'br':'bg';$('st').textContent=r?'Running':'Stopped';
+ $('berr').textContent=Bot.err();
+ var a=[];try{a=JSON.parse(Bot.sigs())}catch(e){}
+ $('list').innerHTML=a.length?a.map(function(x){return '<div class="card '+x.side+'"><b>'+x.side+'</b> '+new Date(x.t*1000).toLocaleString()+'<br>Entry '+x.entry.toFixed(2)+' | SL '+x.sl.toFixed(2)+' | TP '+x.tp.toFixed(2)+'</div>'}).join(''):'<div class="mut c">No signals yet</div>';
+}
+function tg(){if(Bot.running())Bot.stop();else Bot.start();setTimeout(ref,400)}
+function sv(){Bot.save($('a').value,$('b').value,parseInt($('c').value,10),parseInt($('d').value,10));toast('Saved')}
+
+(function init(){
+ var v;
+ if((v=ls('stake')))$('stake').value=v;if((v=ls('mult')))$('mult').value=v;if((v=ls('sl'))!==null&&v!==undefined)$('sl').value=v;if((v=ls('tp'))!==null&&v!==undefined)$('tp').value=v;
+ var q=Bot.cfg().split(',');$('a').value=q[0];$('b').value=q[1];$('c').value=q[2];$('d').value=q[3];
+ chips();tab('trade');
+ Bot.chart(sym,String(gran));
+ var c=credState();if(c.hasToken&&c.appId)Bot.login();
+ setInterval(function(){if(page==='bot')ref()},2000);
+ window.addEventListener('resize',draw);
+})();
+</script></body></html>
