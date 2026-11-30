@@ -218,6 +218,38 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void stratSave(String stake, String mult, String lim) {
             sp.edit().putString("stake", String.valueOf(d(stake, 10))).putString("mult", String.valueOf((long) d(mult, 100))).putString("lim", String.valueOf(d(lim, 30))).apply();
         }
+        // update 6: flag switches, time frame, backtest
+        @JavascriptInterface public String flagsOn() {
+            boolean[] e = Strat.parseOn(sp.getString("fon", ""));
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < Strat.NF; i++) b.append(e[i] ? '1' : '0');
+            return b.toString();
+        }
+        @JavascriptInterface public void setFlag(int i, boolean on) {
+            if (i < 0 || i >= Strat.NF) return;
+            boolean[] e = Strat.parseOn(sp.getString("fon", ""));
+            e[i] = on;
+            StringBuilder b = new StringBuilder();
+            for (int k = 0; k < Strat.NF; k++) b.append(e[k] ? '1' : '0');
+            sp.edit().putString("fon", b.toString()).apply();
+        }
+        @JavascriptInterface public int tf() { return sp.getInt("tf", 900); }
+        @JavascriptInterface public void setTf(int g) {
+            if (g != 60 && g != 300 && g != 900 && g != 1800 && g != 3600) return;
+            sp.edit().putInt("tf", g).apply();
+        }
+        // ADX minimum, ATR minimum, session start, session end for the chosen time frame
+        @JavascriptInterface public String tfCfg() {
+            int g = sp.getInt("tf", 900);
+            return sp.getString(Strat.key("adx", g), "20") + "," + sp.getString(Strat.key("atr", g), Strat.defAtr(g)) + "," + sp.getInt("sh", 7) + "," + sp.getInt("eh", 20);
+        }
+        @JavascriptInterface public void tfSave(String adx, String atr, int sh, int eh) {
+            int g = sp.getInt("tf", 900);
+            sp.edit().putString(Strat.key("adx", g), String.valueOf(d(adx, 20))).putString(Strat.key("atr", g), String.valueOf(d(atr, d(Strat.defAtr(g), 1))))
+              .putInt("sh", Math.max(0, Math.min(23, sh))).putInt("eh", Math.max(1, Math.min(24, eh))).apply();
+        }
+        @JavascriptInterface public void backtest(int days) { Backtest.start(sp, days); }
+        @JavascriptInterface public String btState() { return Backtest.state(); }
         @JavascriptInterface public String trades() { return sp.getString("trades", "[]"); }
         @JavascriptInterface public void clearTrades() { sp.edit().putString("trades", "[]").apply(); }
 
