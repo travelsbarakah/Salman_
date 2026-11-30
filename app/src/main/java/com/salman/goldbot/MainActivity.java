@@ -11,6 +11,16 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.Manifest;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
+import androidx.core.content.FileProvider;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
@@ -59,6 +69,90 @@ public class MainActivity extends Activity {
     void startSvc() {
         Intent i = new Intent(this, BotService.class);
         startForegroundService(i);
+    }
+
+    // ---- self update (GitHub release "latest")
+    static final String REL_API = "https://api.github.com/repos/travelsbarakah/Salman_/releases/tags/latest";
+    static final String APK_URL = "https://github.com/travelsbarakah/Salman_/releases/download/latest/GoldBot.apk";
+    OkHttpClient http = new OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).followRedirects(true).build();
+    volatile boolean updBusy = false;
+
+    long myCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+        } catch (Exception e) { return 0; }
+    }
+    String myName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+    }
+    void upd(String status, String msg, long latest) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("status", status);
+            o.put("msg", msg);
+            o.put("current", myCode());
+            o.put("name", myName());
+            o.put("latest", latest);
+            js("upd", o.toString());
+        } catch (Exception e) { }
+    }
+    void checkUpdate() {
+        new Thread(new Runnable() { public void run() {
+            try {
+                Request rq = new Request.Builder().url(REL_API).header("Accept", "application/vnd.github+json").build();
+                Response r = http.newCall(rq).execute();
+                String body = r.body() == null ? "" : r.body().string();
+                if (!r.isSuccessful()) { upd("error", "Could not check (HTTP " + r.code() + "). The repo may be private or the release is missing.", 0); return; }
+                String notes = new JSONObject(body).optString("body", "");
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("versionCode=(\\d+)").matcher(notes);
+                if (!m.find()) { upd("error", "Release has no version number yet. Run one more build.", 0); return; }
+                long latest = Long.parseLong(m.group(1));
+                if (latest > myCode()) upd("new", "New version available", latest);
+                else upd("same", "You have the latest version", latest);
+            } catch (Exception e) { upd("error", "Check failed: " + e.getMessage(), 0); }
+        } }).start();
+    }
+    void installUpdate() {
+        if (updBusy) return;
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            upd("perm", "Allow 'Install unknown apps' for Gold Bot, come back, and tap Update again", 0);
+            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        updBusy = true;
+        new Thread(new Runnable() { public void run() {
+            try {
+                File dir = new File(getCacheDir(), "updates");
+                dir.mkdirs();
+                File f = new File(dir, "GoldBot.apk");
+                if (f.exists()) f.delete();
+                Response r = http.newCall(new Request.Builder().url(APK_URL).build()).execute();
+                if (!r.isSuccessful() || r.body() == null) { upd("error", "Download failed (HTTP " + r.code() + ")", 0); return; }
+                long total = r.body().contentLength(), got = 0, lastPct = -1;
+                InputStream in = r.body().byteStream();
+                FileOutputStream out = new FileOutputStream(f);
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    got += n;
+                    if (total > 0) {
+                        long pct = got * 100 / total;
+                        if (pct != lastPct && pct % 5 == 0) { lastPct = pct; upd("dl", "Downloading " + pct + "%", 0); }
+                    }
+                }
+                out.close(); in.close();
+                if (f.length() < 100000) { upd("error", "Downloaded file looks wrong", 0); return; }
+                Uri u = FileProvider.getUriForFile(MainActivity.this, "com.salman.goldbot.fp", f);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(u, "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                upd("dl", "Opening installer...", 0);
+                startActivity(i);
+            } catch (Exception e) { upd("error", "Update failed: " + e.getMessage(), 0); }
+            finally { updBusy = false; }
+        } }).start();
     }
 
     static double d(String s, double def) {
@@ -111,5 +205,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void close(String contractId) { dv.close((long) d(contractId, 0)); }
         @JavascriptInterface public void edit(String contractId, String sl, String tp) { dv.edit((long) d(contractId, 0), sl, tp); }
         @JavascriptInterface public void history() { dv.history(); }
+
+        // ---- self update
+        @JavascriptInterface public String version() { return myName() + " (build " + myCode() + ")"; }
+        @JavascriptInterface public void checkUpdate() { MainActivity.this.checkUpdate(); }
+        @JavascriptInterface public void installUpdate() { MainActivity.this.installUpdate(); }
     }
 }

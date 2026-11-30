@@ -94,6 +94,10 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
  <button class="bg" style="font-size:17px;padding:13px" onclick="saveConn()">SAVE AND CONNECT</button>
  <div class="mut" id="tokstate" style="margin:8px 0"></div>
  <button class="bn" style="font-size:15px;padding:11px" onclick="forget()">Remove saved token</button>
+ <h3>App update</h3>
+ <div class="mut" id="ver" style="margin-bottom:6px"></div>
+ <button class="bn" style="font-size:16px;padding:12px" id="ubtn" onclick="updClick()">Check for update</button>
+ <div class="mut" id="umsg" style="margin:8px 0"></div>
  <h3>Screener settings</h3>
  <label>ADX minimum</label><input id="a" type="number" style="margin-bottom:8px">
  <label>ATR minimum (price units)</label><input id="b" type="number" style="margin-bottom:8px">
@@ -260,9 +264,21 @@ function onEv(ch,s){
  else if(ch==='trd')onTrd(m);
  else if(ch==='accounts')onAccounts(m);
  else if(ch==='err')toast(m,true);
+ else if(ch==='upd')onUpd(m);
  else if(ch==='status'){var p=String(m).split('|');if(p[0]==='trade'){link=p[1];showAcct()}}
 }
 
+var updNew=false;
+function updClick(){
+ if(updNew){$('umsg').textContent='Starting download...';Bot.installUpdate();return}
+ $('umsg').textContent='Checking...';Bot.checkUpdate();
+}
+function onUpd(m){
+ $('ver').textContent='Installed: '+Bot.version();
+ $('umsg').textContent=m.msg||'';
+ if(m.status==='new'){updNew=true;$('ubtn').textContent='UPDATE NOW';$('ubtn').className='bg'}
+ else if(m.status==='same'||m.status==='error'){updNew=false;$('ubtn').textContent='Check for update';$('ubtn').className='bn'}
+}
 function saveConn(){
  var a=$('appid').value.trim(),t=$('pat').value.trim();
  if(!a){toast('Type the App ID',true);return}
@@ -290,6 +306,7 @@ function sv(){Bot.save($('a').value,$('b').value,parseInt($('c').value,10),parse
  var v;
  if((v=ls('stake')))$('stake').value=v;if((v=ls('mult')))$('mult').value=v;if((v=ls('sl'))!==null&&v!==undefined)$('sl').value=v;if((v=ls('tp'))!==null&&v!==undefined)$('tp').value=v;
  var q=Bot.cfg().split(',');$('a').value=q[0];$('b').value=q[1];$('c').value=q[2];$('d').value=q[3];
+ $('ver').textContent='Installed: '+Bot.version();
  chips();tab('trade');
  Bot.chart(sym,String(gran));
  var c=credState();if(c.hasToken&&c.appId)Bot.login();
