@@ -211,6 +211,7 @@ public class MainActivity extends Activity {
 
         // ---- strategy page
         @JavascriptInterface public void setStrat(boolean on) {
+            if (on) sp.edit().putString("live", sp.getString("cur", "ea")).apply();
             sp.edit().putBoolean("run", on).apply();
             if (on) startSvc(); else stopService(new Intent(MainActivity.this, BotService.class));
         }
@@ -218,38 +219,64 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void stratSave(String stake, String mult, String lim) {
             sp.edit().putString("stake", String.valueOf(d(stake, 10))).putString("mult", String.valueOf((long) d(mult, 100))).putString("lim", String.valueOf(d(lim, 30))).apply();
         }
-        // update 6: flag switches, time frame, backtest
+        // update 6 and 7: strategy page (cur = the strategy whose page is open: "ea" or "sk")
+        boolean isSk() { return sp.getString("cur", "ea").equals("sk"); }
+        @JavascriptInterface public void setCur(String s) { sp.edit().putString("cur", "sk".equals(s) ? "sk" : "ea").apply(); }
+        @JavascriptInterface public String live() { return sp.getString("live", "ea"); }
+        @JavascriptInterface public int tfOf(String s) { return "sk".equals(s) ? Sk.tf(sp) : sp.getInt("tf", 900); }
         @JavascriptInterface public String flagsOn() {
-            boolean[] e = Strat.parseOn(sp.getString("fon", ""));
+            boolean[] e = Strat.parseOn(sp.getString(isSk() ? "sk_fon" : "fon", ""));
+            int nf = isSk() ? Sk.NF : Strat.NF;
             StringBuilder b = new StringBuilder();
-            for (int i = 0; i < Strat.NF; i++) b.append(e[i] ? '1' : '0');
+            for (int i = 0; i < nf; i++) b.append(e[i] ? '1' : '0');
             return b.toString();
         }
         @JavascriptInterface public void setFlag(int i, boolean on) {
-            if (i < 0 || i >= Strat.NF) return;
-            boolean[] e = Strat.parseOn(sp.getString("fon", ""));
+            int nf = isSk() ? Sk.NF : Strat.NF;
+            if (i < 0 || i >= nf) return;
+            String key = isSk() ? "sk_fon" : "fon";
+            boolean[] e = Strat.parseOn(sp.getString(key, ""));
             e[i] = on;
             StringBuilder b = new StringBuilder();
             for (int k = 0; k < Strat.NF; k++) b.append(e[k] ? '1' : '0');
-            sp.edit().putString("fon", b.toString()).apply();
+            sp.edit().putString(key, b.toString()).apply();
         }
-        @JavascriptInterface public int tf() { return sp.getInt("tf", 900); }
+        @JavascriptInterface public int tf() { return tfOf(sp.getString("cur", "ea")); }
         @JavascriptInterface public void setTf(int g) {
+            if (isSk()) { if (g == 300 || g == 900) sp.edit().putInt("sk_tf", g).apply(); return; }
             if (g != 60 && g != 300 && g != 900 && g != 1800 && g != 3600) return;
             sp.edit().putInt("tf", g).apply();
         }
-        // ADX minimum, ATR minimum, session start, session end for the chosen time frame
+        // five values for the settings boxes of the open strategy
         @JavascriptInterface public String tfCfg() {
+            if (isSk()) {
+                return sp.getString("sk_as", "0") + "," + sp.getString("sk_ae", "7") + "," + sp.getString("sk_sh", "7") + "," + sp.getString("sk_eh", "11") + "," + sp.getString("sk_buf", "0.25");
+            }
             int g = sp.getInt("tf", 900);
-            return sp.getString(Strat.key("adx", g), "20") + "," + sp.getString(Strat.key("atr", g), Strat.defAtr(g)) + "," + sp.getInt("sh", 7) + "," + sp.getInt("eh", 20);
+            return sp.getString(Strat.key("adx", g), "20") + "," + sp.getString(Strat.key("atr", g), Strat.defAtr(g)) + "," + sp.getInt("sh", 7) + "," + sp.getInt("eh", 20) + ",";
         }
-        @JavascriptInterface public void tfSave(String adx, String atr, int sh, int eh) {
-            int g = sp.getInt("tf", 900);
-            sp.edit().putString(Strat.key("adx", g), String.valueOf(d(adx, 20))).putString(Strat.key("atr", g), String.valueOf(d(atr, d(Strat.defAtr(g), 1))))
-              .putInt("sh", Math.max(0, Math.min(23, sh))).putInt("eh", Math.max(1, Math.min(24, eh))).apply();
+        @JavascriptInterface public void tfSave(String a, String b, String c, String dd, String e) {
+            SharedPreferences.Editor ed = sp.edit();
+            if (isSk()) {
+                ed.putString("sk_as", String.valueOf((int) Math.max(0, Math.min(23, d(a, 0)))));
+                ed.putString("sk_ae", String.valueOf((int) Math.max(1, Math.min(24, d(b, 7)))));
+                ed.putString("sk_sh", String.valueOf((int) Math.max(0, Math.min(23, d(c, 7)))));
+                ed.putString("sk_eh", String.valueOf((int) Math.max(1, Math.min(24, d(dd, 11)))));
+                ed.putString("sk_buf", String.valueOf(Math.max(0, d(e, 0.25))));
+            } else {
+                int g = sp.getInt("tf", 900);
+                ed.putString(Strat.key("adx", g), String.valueOf(d(a, 20)));
+                ed.putString(Strat.key("atr", g), String.valueOf(d(b, d(Strat.defAtr(g), 1))));
+                ed.putInt("sh", (int) Math.max(0, Math.min(23, d(c, 7))));
+                ed.putInt("eh", (int) Math.max(1, Math.min(24, d(dd, 20))));
+            }
+            ed.apply();
         }
-        @JavascriptInterface public void backtest(int days) { Backtest.start(sp, days); }
+        @JavascriptInterface public void backtest(int days, boolean refresh) { Backtest.start(sp, getFilesDir(), days, refresh); }
+        @JavascriptInterface public void dlAll(int days) { Backtest.downloadAll(getFilesDir(), days); }
         @JavascriptInterface public String btState() { return Backtest.state(); }
+        @JavascriptInterface public String cacheInfo() { return Backtest.info(getFilesDir(), tf()); }
+        @JavascriptInterface public void clearCache() { Backtest.clear(getFilesDir()); }
         @JavascriptInterface public String trades() { return sp.getString("trades", "[]"); }
         @JavascriptInterface public void clearTrades() { sp.edit().putString("trades", "[]").apply(); }
 

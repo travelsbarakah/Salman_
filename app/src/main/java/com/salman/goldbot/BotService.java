@@ -27,7 +27,7 @@ public class BotService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel("run", "Bot running", NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(new NotificationChannel("sig", "Signals", NotificationManager.IMPORTANCE_HIGH));
-        Notification n = new Notification.Builder(this, "run").setContentTitle("Gold Bot running").setContentText("Strategy on: gold " + Strat.tfName(sp.getInt("tf", 900))).setSmallIcon(android.R.drawable.ic_menu_compass).build();
+        Notification n = new Notification.Builder(this, "run").setContentTitle("Gold Bot running").setContentText("Strategy on: " + (sp.getString("live", "ea").equals("sk") ? "SK gold " + Strat.tfName(Sk.tf(sp)) : "EMA + ADX gold " + Strat.tfName(sp.getInt("tf", 900)))).setSmallIcon(android.R.drawable.ic_menu_compass).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
         if (wl == null) {
@@ -45,7 +45,7 @@ public class BotService extends Service {
                         } catch (Exception e) {
                             sp.edit().putString("err", String.valueOf(e)).apply();
                         }
-                        try { Thread.sleep(sp.getInt("tf", 900) <= 300 ? 20000 : 60000); } catch (Exception e) { }
+                        try { Thread.sleep(liveTf() <= 300 ? 20000 : 60000); } catch (Exception e) { }
                     }
                 }
             });
@@ -223,7 +223,7 @@ public class BotService extends Service {
 
     // ------------------------------------------------------------ place the trade (demo only)
 
-    void execute(String side, double entry, double slP, double tpP, long ep) throws Exception {
+    void execute(String sname, String side, double entry, double slP, double tpP, long ep) throws Exception {
         double stake = dd(sp.getString("stake", "10"), 10);
         double mult = dd(sp.getString("mult", "100"), 100);
         double lim = dd(sp.getString("lim", "30"), 30);
@@ -239,6 +239,7 @@ public class BotService extends Service {
         else if (slUsd < 0.01) why = "Stop loss too small";
         JSONObject o = new JSONObject();
         o.put("t", ep);
+        o.put("s", sname);
         o.put("side", side);
         o.put("entry", entry);
         o.put("sl", slP);
@@ -257,16 +258,22 @@ public class BotService extends Service {
         dv.order(side, SYM, stake, mult, slUsd, tpUsd);
     }
 
-    // ------------------------------------------------------------ strategy: EMA + ADX (maths in Strat.java)
+    // ------------------------------------------------------------ strategies (maths in Strat.java and Sk.java)
+
+    boolean liveSk() { return sp.getString("live", "ea").equals("sk"); }
+
+    int liveTf() { return liveSk() ? Sk.tf(sp) : sp.getInt("tf", 900); }
 
     void check() throws Exception {
         if (sentAt > 0 && System.currentTimeMillis() - sentAt > 30000) onFail("No answer from Deriv");
-        final int tf = sp.getInt("tf", 900);
+        final int tf = liveTf();
+        final boolean sk = liveSk();
         final CountDownLatch lt = new CountDownLatch(1);
         final String[] res = new String[1];
+        final int count = sk ? 500 : 400;
         WebSocket ws = cl.newWebSocket(new Request.Builder().url(URL).build(), new WebSocketListener() {
             public void onOpen(WebSocket x, Response r) {
-                x.send("{\"ticks_history\":\"" + SYM + "\",\"adjust_start_time\":1,\"count\":400,\"end\":\"latest\",\"granularity\":" + tf + ",\"style\":\"candles\"}");
+                x.send("{\"ticks_history\":\"" + SYM + "\",\"adjust_start_time\":1,\"count\":" + count + ",\"end\":\"latest\",\"granularity\":" + tf + ",\"style\":\"candles\"}");
             }
             public void onMessage(WebSocket x, String m) { res[0] = m; lt.countDown(); }
             public void onFailure(WebSocket x, Throwable e, Response r) { res[0] = "ERR " + e; lt.countDown(); }
@@ -280,38 +287,57 @@ public class BotService extends Service {
         int n = a.length() - 1;   // the last candle is still forming: leave it out
         if (n < 60) { sp.edit().putString("err", "Too few candles: " + n).apply(); return; }
         double[] o = new double[n], h = new double[n], l = new double[n], c = new double[n];
+        long[] ea = new long[n];
         for (int i = 0; i < n; i++) {
             JSONObject k = a.getJSONObject(i);
             o[i] = k.getDouble("open"); h[i] = k.getDouble("high"); l[i] = k.getDouble("low"); c[i] = k.getDouble("close");
+            ea[i] = k.getLong("epoch");
         }
-        long ep = a.getJSONObject(n - 1).getLong("epoch");
+        long ep = ea[n - 1];
         Strat.Ind x = Strat.calc(o, h, l, c);
         int L = n - 1;
-        boolean[] en = Strat.parseOn(sp.getString("fon", ""));
-        double adxMin = dd(sp.getString(Strat.key("adx", tf), "20"), 20);
-        double atrMin = dd(sp.getString(Strat.key("atr", tf), Strat.defAtr(tf)), 1);
-        int sh = sp.getInt("sh", 7), eh = sp.getInt("eh", 20);
-        int hr = Calendar.getInstance(TimeZone.getTimeZone("UTC")).get(Calendar.HOUR_OF_DAY);
-        boolean fresh = sp.getLong("lastT", 0) != ep;
-        Strat.Res r = Strat.eval(x, L, en, adxMin, atrMin, sh, eh, hr, fresh);
-        boolean bull = r.bull, bear = r.bear;
-        boolean ses = hr >= sh && hr < eh;
-
         JSONArray fl = new JSONArray();
-        for (int i = 0; i < Strat.NF; i++) {
-            JSONObject q = new JSONObject();
-            q.put("n", r.nm[i]); q.put("ok", r.ok[i]); q.put("v", r.dt[i]); q.put("on", en[i]);
-            fl.put(q);
+        boolean fire, buy;
+        double entry, sl, tp;
+        String info;
+        String sname;
+        if (sk) {
+            sname = "SK";
+            boolean[] en = Strat.parseOn(sp.getString("sk_fon", ""));
+            long day = ep / 86400L;
+            boolean traded = sp.getLong("sk_day", -1) == day;
+            Sk.Res r = Sk.eval(x, ea, L, en, tf, Sk.hour(sp, "sk_as", 0), Sk.hour(sp, "sk_ae", 7), Sk.hour(sp, "sk_sh", 7), Sk.hour(sp, "sk_eh", 11), Sk.num(sp, "sk_buf", 0.25), traded);
+            for (int i = 0; i < Sk.NF; i++) {
+                JSONObject q = new JSONObject();
+                q.put("n", r.nm[i]); q.put("ok", r.ok[i]); q.put("v", r.dt[i]); q.put("on", en[i]);
+                fl.put(q);
+            }
+            fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = r.tp; info = r.info;
+            if (fire) sp.edit().putLong("sk_day", day).apply();
+        } else {
+            sname = "EMA + ADX";
+            boolean[] en = Strat.parseOn(sp.getString("fon", ""));
+            double adxMin = dd(sp.getString(Strat.key("adx", tf), "20"), 20);
+            double atrMin = dd(sp.getString(Strat.key("atr", tf), Strat.defAtr(tf)), 1);
+            int sh = sp.getInt("sh", 7), eh = sp.getInt("eh", 20);
+            int hr = Calendar.getInstance(TimeZone.getTimeZone("UTC")).get(Calendar.HOUR_OF_DAY);
+            boolean fresh = sp.getLong("lastT", 0) != ep;
+            Strat.Res r = Strat.eval(x, L, en, adxMin, atrMin, sh, eh, hr, fresh);
+            for (int i = 0; i < Strat.NF; i++) {
+                JSONObject q = new JSONObject();
+                q.put("n", r.nm[i]); q.put("ok", r.ok[i]); q.put("v", r.dt[i]); q.put("on", en[i]);
+                fl.put(q);
+            }
+            fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = r.tp;
+            info = "Gold " + f(c[L]) + "  |  Trend " + (r.bull ? "UP" : r.bear ? "DOWN" : "SIDE") + "  |  ADX " + f(x.ax[L]);
+            if (fire) sp.edit().putLong("lastT", ep).apply();
         }
-        String side = r.buy ? "BUY" : "SELL";
-        boolean fire = r.fire;
-
+        String side = buy ? "BUY" : "SELL";
         if (fire) {
-            sp.edit().putLong("lastT", ep).apply();
-            String msg = side + " @ " + f(r.entry) + "  SL " + f(r.sl) + "  TP " + f(r.tp) + "  (" + Strat.tfName(tf) + ")";
-            Notification nn = new Notification.Builder(this, "sig").setContentTitle("GOLD " + side).setContentText(msg).setSmallIcon(android.R.drawable.ic_menu_compass).setAutoCancel(true).build();
+            String msg = side + " @ " + f(entry) + "  SL " + f(sl) + "  TP " + f(tp) + "  (" + Strat.tfName(tf) + ")";
+            Notification nn = new Notification.Builder(this, "sig").setContentTitle("GOLD " + side + " - " + sname).setContentText(msg).setSmallIcon(android.R.drawable.ic_menu_compass).setAutoCancel(true).build();
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify((int) (ep % 100000), nn);
-            execute(side, r.entry, r.sl, r.tp, ep);
+            execute(sname, side, entry, sl, tp, ep);
         }
 
         double lim = dd(sp.getString("lim", "30"), 30);
@@ -324,9 +350,8 @@ public class BotService extends Service {
         if (!type.equals("demo")) note = "Pick the Demo account in the Accounts tab to allow auto trades. Signals only until then.";
         else if (!conn) note = "Connecting to the demo account...";
         JSONObject stt = new JSONObject();
-        stt.put("price", c[L]); stt.put("e50", x.E50[L]); stt.put("e200", x.E200[L]); stt.put("adx", x.ax[L]); stt.put("atr", x.atr[L]);
-        stt.put("trend", bull ? "UP" : bear ? "DOWN" : "SIDE"); stt.put("ses", ses); stt.put("ts", System.currentTimeMillis());
-        stt.put("flags", fl); stt.put("stage", stage); stt.put("dir", r.buy ? "BUY" : "SELL"); stt.put("tf", tf);
+        stt.put("price", c[L]); stt.put("ts", System.currentTimeMillis());
+        stt.put("flags", fl); stt.put("stage", stage); stt.put("dir", side); stt.put("tf", tf); stt.put("live", sk ? "sk" : "ea"); stt.put("info", info);
         stt.put("dayPnl", dp); stt.put("openN", openN); stt.put("conn", conn); stt.put("note", note);
         stt.put("serr", sp.getString("serr", ""));
         sp.edit().putString("state", stt.toString()).putString("err", "").apply();

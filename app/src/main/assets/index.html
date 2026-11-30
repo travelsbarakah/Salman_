@@ -85,14 +85,16 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 <div id="p_bot" class="page">
  <div id="s_list">
   <h3>My strategies</h3>
-  <div class="sc" onclick="openStrat()"><div><b>EMA + ADX Gold</b><div class="mut" id="s_sub">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" onclick="openStrat('ea')"><div><b>EMA + ADX Gold</b><div class="mut" id="sub_ea">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('sk')"><div><b>SK</b><div class="mut">London open range sweep</div><div class="mut" id="sub_sk">Off</div></div><div class="mut">&#8250;</div></div>
  </div>
  <div id="s_det" style="display:none">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px">
    <div><button class="bn" style="font-size:14px;padding:8px 12px;width:auto" onclick="backStrat()">&#8249; Back</button></div>
    <div style="display:flex;align-items:center;gap:10px"><b id="s_onl">OFF</b><div class="sw" id="s_sw" onclick="togStrat()"><i></i></div></div>
   </div>
-  <h3 style="margin-top:6px">EMA + ADX Gold</h3>
+  <h3 style="margin-top:6px" id="s_title">EMA + ADX Gold</h3>
+  <div class="mut" id="s_desc" style="margin-bottom:6px"></div>
   <div class="mut">Time frame</div>
   <div class="row" id="s_tfs"></div>
   <div class="stg" id="s_stage">OFF</div>
@@ -107,20 +109,24 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
    <div><label>Multiplier</label><input id="s_mult" type="number" inputmode="numeric"></div>
   </div>
   <label>Daily loss limit ($)</label><input id="s_lim" type="number" inputmode="decimal" style="margin-bottom:6px">
-  <h3 id="s_tfl">Settings for this time frame</h3>
+  <h3 id="s_tfl">Settings</h3>
   <div class="grid">
-   <div><label>ADX minimum</label><input id="s_adx" type="number" inputmode="decimal"></div>
-   <div><label>ATR minimum</label><input id="s_atr" type="number" inputmode="decimal"></div>
-   <div><label>Session start (UTC hour)</label><input id="s_sh" type="number" inputmode="numeric"></div>
-   <div><label>Session end (UTC hour)</label><input id="s_eh" type="number" inputmode="numeric"></div>
+   <div><label id="s_l1">ADX minimum</label><input id="s_adx" type="number" inputmode="decimal"></div>
+   <div><label id="s_l2">ATR minimum</label><input id="s_atr" type="number" inputmode="decimal"></div>
+   <div><label id="s_l3">Session start (UTC hour)</label><input id="s_sh" type="number" inputmode="numeric"></div>
+   <div><label id="s_l4">Session end (UTC hour)</label><input id="s_eh" type="number" inputmode="numeric"></div>
   </div>
+  <div id="s_x5w" style="display:none;margin-bottom:8px"><label id="s_l5">Stop buffer</label><input id="s_x5" type="number" inputmode="decimal"></div>
   <div class="mut" style="margin-bottom:8px">Stop loss and take profit follow the strategy: risk 1 to make 2. Auto trades only run on the Demo account.</div>
   <button class="bn" style="font-size:15px;padding:11px" onclick="saveStrat()">Save settings</button>
   <div class="err" id="berr"></div>
   <h3>Test on past data (backtest)</h3>
   <div class="mut" style="margin-bottom:6px">Runs this strategy, with the flags, time frame and settings above, on past gold candles. Nothing is traded.</div>
+  <div class="mut" id="b_cache" style="margin-bottom:6px"></div>
   <div class="row" id="b_days"></div>
-  <button class="bg" style="font-size:15px;padding:11px" onclick="runBt()">Run backtest</button>
+  <button class="bg" style="font-size:15px;padding:11px" onclick="runBt(false)">Run backtest</button>
+  <div class="two" style="margin-top:8px"><button class="bn" style="font-size:13px;padding:10px" onclick="runBt(true)">Refresh data</button><button class="bn" style="font-size:13px;padding:10px" onclick="dlAll()">Download all time frames</button></div>
+  <button class="bn" style="font-size:13px;padding:10px;margin-top:8px" onclick="clrCache()">Clear saved data</button>
   <div class="mut" id="b_msg" style="margin:8px 0"></div>
   <div id="b_res"></div>
   <h3>Trades</h3>
@@ -332,41 +338,89 @@ function forget(){Bot.forgetToken();credState();toast('Token removed from this p
 function credState(){var c={};try{c=JSON.parse(Bot.creds())}catch(e){}
  $('appid').value=c.appId||'';$('tokstate').textContent=c.hasToken?'A token is saved on this phone.':'No token saved yet.';return c}
 
-var sview='list';
-function stJ(){var s={};try{s=JSON.parse(Bot.state())}catch(e){}return s}
-function openStrat(){sview='det';var c=Bot.stratCfg().split(',');$('s_stake').value=c[0]||'10';$('s_mult').value=c[1]||ls('mult')||'100';$('s_lim').value=c[2]||'30';loadTfCfg();tfChips();ref()}
-function backStrat(){sview='list';ref()}
-function pint(id,d){var v=parseInt($(id).value,10);return isNaN(v)?d:v}
-function saveAll(){Bot.stratSave($('s_stake').value,$('s_mult').value,$('s_lim').value);Bot.tfSave($('s_adx').value,$('s_atr').value,pint('s_sh',7),pint('s_eh',20))}
-function saveStrat(){saveAll();toast('Saved')}
+var sview='list',cur='ea',btDays=30,btTimer=null;
 var TFS=[[60,'M1'],[300,'M5'],[900,'M15'],[1800,'M30'],[3600,'H1']];
-var FLN=['Trend (EMA50 vs EMA200)','ADX above minimum','ADX is rising','Buyers / sellers stronger (DI)','Price crosses EMA20','Candle colour','Inside session hours','ATR above minimum','Only one trade per candle'];
-var btDays=30,btTimer=null;
+var SD={
+ ea:{name:'EMA + ADX Gold',tfs:[60,300,900,1800,3600],desc:'Trend and momentum entries with EMA and ADX. Risk 1 to make 2.',
+  fl:['Trend (EMA50 vs EMA200)','ADX above minimum','ADX is rising','Buyers / sellers stronger (DI)','Price crosses EMA20','Candle colour','Inside session hours','ATR above minimum','Only one trade per candle'],
+  lab:['ADX minimum','ATR minimum','Session start (UTC hour)','Session end (UTC hour)','']},
+ sk:{name:'SK',tfs:[300,900],desc:'London open range sweep: when price pokes past the Asian range and closes back inside, trade back into the range (sweep above = SELL, sweep below = BUY). Stop beyond the sweep, target 1:2, one trade a day.',
+  fl:['Inside the trade window','Asian range found','Price swept past the range','Candle closed back inside the range','Only one trade per day'],
+  lab:['Asian range start (UTC hour)','Asian range end (UTC hour)','Trade window start (UTC hour)','Trade window end (UTC hour)','Stop buffer (x ATR)']}
+};
+function stJ(){var s={};try{s=JSON.parse(Bot.state())}catch(e){}return s}
 function tfName(g){for(var i=0;i<TFS.length;i++)if(TFS[i][0]===g)return TFS[i][1];return g+'s'}
+function openStrat(k){sview='det';cur=k;Bot.setCur(k);var c=Bot.stratCfg().split(',');$('s_stake').value=c[0]||'10';$('s_mult').value=c[1]||ls('mult')||'100';$('s_lim').value=c[2]||'30';
+ $('s_title').textContent=SD[k].name;$('s_desc').textContent=SD[k].desc;$('b_res').innerHTML='';$('b_msg').textContent='';loadTfCfg();tfChips();cacheRef();ref()}
+function backStrat(){sview='list';ref()}
+function saveAll(){Bot.stratSave($('s_stake').value,$('s_mult').value,$('s_lim').value);Bot.tfSave($('s_adx').value,$('s_atr').value,$('s_sh').value,$('s_eh').value,$('s_x5').value)}
+function saveStrat(){saveAll();toast('Saved')}
 function tfChips(){
- var g=Bot.tf();
- $('s_tfs').innerHTML=TFS.map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickStf('+t[0]+')">'+t[1]+'</div>'}).join('');
+ var g=Bot.tf(),ok=SD[cur].tfs;
+ $('s_tfs').innerHTML=TFS.filter(function(t){return ok.indexOf(t[0])>=0}).map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickStf('+t[0]+')">'+t[1]+'</div>'}).join('');
  $('b_days').innerHTML=[7,30,90].map(function(d){return '<div class="chip'+(btDays===d?' on':'')+'" onclick="pickDays('+d+')">'+d+' days</div>'}).join('');
 }
-function loadTfCfg(){var c=Bot.tfCfg().split(',');$('s_adx').value=c[0];$('s_atr').value=c[1];$('s_sh').value=c[2];$('s_eh').value=c[3];$('s_tfl').textContent='Settings for '+tfName(Bot.tf())}
-function pickStf(g){Bot.setTf(g);loadTfCfg();tfChips();ref()}
+function loadTfCfg(){var c=Bot.tfCfg().split(','),L=SD[cur].lab;
+ ['s_adx','s_atr','s_sh','s_eh','s_x5'].forEach(function(id,i){$(id).value=c[i]||''});
+ ['s_l1','s_l2','s_l3','s_l4','s_l5'].forEach(function(id,i){$(id).textContent=L[i]});
+ $('s_x5w').style.display=cur==='sk'?'block':'none';
+ $('s_tfl').textContent='Settings for '+SD[cur].name+' ('+tfName(Bot.tf())+')'}
+function pickStf(g){Bot.setTf(g);loadTfCfg();tfChips();cacheRef();ref()}
 function pickDays(d){btDays=d;tfChips()}
 function togFlag(i){var on=Bot.flagsOn().charAt(i)==='1';Bot.setFlag(i,!on);ref()}
-function runBt(){
+function togStrat(){
+ var mine=Bot.running()&&Bot.live()===cur,on=!mine;
+ if(on){if(!(parseFloat($('s_stake').value)>0)||!(parseFloat($('s_mult').value)>0)){toast('Type a stake and a multiplier first',true);return}saveAll();if(!acct||acct.account_type!=='demo')toast('Pick the Demo account in Accounts for auto trades');else if(Bot.running())toast('Switched to '+SD[cur].name+' (only one strategy runs at a time)')}
+ Bot.setStrat(on);setTimeout(ref,600)}
+function clearTr(){ask('Clear the trade list?','Clear',function(){Bot.clearTrades();ref()})}
+var STG={waiting:'WAITING for all flags',signal:'SIGNAL FOUND',open:'TRADE OPEN',limit:'STOPPED: daily loss limit reached'};
+function ref(){
+ var r=Bot.running(),lv=Bot.live(),s=stJ(),tsOk=s.ts&&(Date.now()-s.ts<180000);
+ var mine=r&&lv===cur,fresh=tsOk&&s.live===cur;
+ var stage=!mine?'off':(!fresh?'check':(s.stage||'waiting'));
+ $('s_list').style.display=sview==='list'?'block':'none';$('s_det').style.display=sview==='det'?'block':'none';
+ ['ea','sk'].forEach(function(k){var on=r&&lv===k,f2=tsOk&&s.live===k;$('sub_'+k).textContent=(on?('On - '+(!f2?'checking...':(STG[s.stage]||'waiting'))):'Off')+'  |  '+tfName(Bot.tfOf(k))});
+ if(sview!=='det')return;
+ $('s_sw').className='sw'+(mine?' on':'');$('s_onl').textContent=mine?'ON':'OFF';
+ $('s_stage').className='stg '+(mine?stage:'');
+ $('s_stage').textContent=!mine?'OFF - turn the switch on':(stage==='check'?'Checking the market...':(STG[stage]||'WAITING'));
+ $('s_info').textContent=mine&&fresh?(s.info||''):'';
+ $('s_note').textContent=mine?(s.note||''):'';
+ var live=(mine&&fresh&&s.flags&&s.tf===Bot.tf())?s.flags:null,fon=Bot.flagsOn();
+ $('s_flags').innerHTML=SD[cur].fl.map(function(nm,i){
+  var on=fon.charAt(i)==='1',f=live?live[i]:null;
+  var mk=!on?'<b class="mut">&#8211;</b>':(f?'<b class="'+(f.ok?'g':'r')+'">'+(f.ok?'&#10004;':'&#10008;')+'</b>':'<b class="mut">&#8226;</b>');
+  var sub=!on?'switched off - not needed':(f?f.v:'');
+  return '<div class="fl" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="'+(on?'':'opacity:.5')+'">'+mk+esc(f&&on?f.n:nm)+(sub?'<div class="mut" style="margin-left:22px">'+esc(sub)+'</div>':'')+'</div><div class="sw'+(on?' on':'')+'" onclick="togFlag('+i+')"><i></i></div></div>'}).join('');
+ $('berr').textContent=Bot.err()||s.serr||'';
+ var dp=s.dayPnl||0;$('s_day').textContent=r?('Today: '+(dp>=0?'+':'')+dp.toFixed(2)+' $'):'';
+ var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
+ $('s_trades').innerHTML=a.length?a.map(function(x){
+  var st=x.state,cls=st==='closed'?(x.profit>=0?'win':'loss'):'',pl=(x.profit!==undefined)?'<span class="pl '+(x.profit>=0?'g':'r')+'">'+(x.profit>=0?'+':'')+x.profit.toFixed(2)+' $</span>':'';
+  var lab=st==='closed'?'Closed':st==='open'?'Open':st==='sent'?'Sending':st==='failed'?'Failed':'Skipped';
+  return '<div class="card '+cls+'"><div class="r1"><b>'+esc(x.side)+' '+x.entry.toFixed(2)+'</b>'+pl+'</div><div class="mut">'+esc(x.s||'EMA + ADX')+' - '+lab+' - '+new Date(x.t*1000).toLocaleString()+'</div><div class="mut">SL $'+x.slUsd.toFixed(2)+'  TP $'+x.tpUsd.toFixed(2)+(x.note?'<br>'+esc(x.note):'')+'</div></div>'}).join(''):'<div class="mut c">No trades yet</div>';
+}
+function cacheRef(){var c={};try{c=JSON.parse(Bot.cacheInfo())}catch(e){}var n=tfName(Bot.tf());
+ $('b_cache').textContent=c.count?('Saved '+n+' candles: '+c.count+' (about '+c.days+' days), updated '+new Date(c.upd).toLocaleString()+'. A test only adds the newest ones.'):('Nothing saved yet for '+n+'. The first test downloads and saves it.')}
+function startPoll(){if(btTimer)clearInterval(btTimer);btTimer=setInterval(pollBt,1000)}
+function runBt(refresh){
  if(!(parseFloat($('s_stake').value)>0)||!(parseFloat($('s_mult').value)>0)){toast('Type a stake and a multiplier first',true);return}
  saveAll();$('b_msg').textContent='Starting...';$('b_msg').className='mut';$('b_res').innerHTML='';
- Bot.backtest(btDays);if(btTimer)clearInterval(btTimer);btTimer=setInterval(pollBt,1000);
+ Bot.backtest(btDays,!!refresh);startPoll();
 }
+function dlAll(){$('b_msg').textContent='Starting...';$('b_msg').className='mut';$('b_res').innerHTML='';Bot.dlAll(btDays);startPoll()}
+function clrCache(){ask('Delete all saved candles?','Delete',function(){Bot.clearCache();cacheRef();toast('Saved candles deleted')})}
 function pollBt(){
  var r={};try{r=JSON.parse(Bot.btState())}catch(e){}
  if(r.status==='running'){$('b_msg').textContent=r.msg||'Working...';return}
- if(r.status==='error'){clearInterval(btTimer);$('b_msg').textContent=r.msg;$('b_msg').className='err';return}
- if(r.status==='done'){clearInterval(btTimer);$('b_msg').textContent='';showBt(r)}
+ if(r.status==='error'){clearInterval(btTimer);$('b_msg').textContent=r.msg;$('b_msg').className='err';cacheRef();return}
+ if(r.status==='info'){clearInterval(btTimer);$('b_msg').textContent=r.msg;cacheRef();return}
+ if(r.status==='done'){clearInterval(btTimer);$('b_msg').textContent='';cacheRef();showBt(r)}
 }
 function stat(l,v,c){return '<div class="card" style="margin:0"><div class="mut">'+l+'</div><b style="font-size:19px" class="'+(c||'')+'">'+v+'</b></div>'}
 function showBt(r){
- var on=Bot.flagsOn(),off=[];for(var i=0;i<9;i++)if(on.charAt(i)==='0')off.push(FLN[i]);
- var h='<div class="mut">'+r.tf+' - '+new Date(r.from*1000).toLocaleDateString()+' to '+new Date(r.to*1000).toLocaleDateString()+' ('+r.days+' days, '+r.candles+' candles)</div>';
+ var on=Bot.flagsOn(),off=[],F=SD[cur].fl;for(var i=0;i<F.length;i++)if(on.charAt(i)==='0')off.push(F[i]);
+ var h='<div class="mut"><b>'+esc(r.sname||'')+'</b> - '+r.tf+' - '+new Date(r.from*1000).toLocaleDateString()+' to '+new Date(r.to*1000).toLocaleDateString()+' ('+r.days+' days, '+r.candles+' candles)</div>';
  if(r.days<r.asked*0.9)h+='<div class="mut">Deriv gave '+r.days+' days, less than the '+r.asked+' asked for.</div>';
  h+='<div class="mut">Flags switched off: '+(off.length?esc(off.join(', ')):'none')+'</div>';
  h+='<div class="grid">'+stat('Trades',r.trades+' ('+r.wins+' win / '+r.losses+' loss)')+stat('Win rate',r.winRate.toFixed(1)+' %')
@@ -391,35 +445,6 @@ function drawEq(a){
  x.strokeStyle=a[a.length-1]>=0?'#3fb950':'#f85149';x.lineWidth=2;x.beginPath();
  for(var i=0;i<a.length;i++){var px=a.length===1?w/2:i*(w-8)/(a.length-1)+4;if(i===0)x.moveTo(px,Y(a[i]));else x.lineTo(px,Y(a[i]))}
  x.stroke();
-}
-function togStrat(){var on=!Bot.running();if(on){if(!(parseFloat($('s_stake').value)>0)||!(parseFloat($('s_mult').value)>0)){toast('Type a stake and a multiplier first',true);return}saveAll();if(!acct||acct.account_type!=='demo')toast('Pick the Demo account in Accounts for auto trades')}Bot.setStrat(on);setTimeout(ref,600)}
-function clearTr(){ask('Clear the trade list?','Clear',function(){Bot.clearTrades();ref()})}
-var STG={waiting:'WAITING for all flags',signal:'SIGNAL FOUND',open:'TRADE OPEN',limit:'STOPPED: daily loss limit reached'};
-function ref(){
- var r=Bot.running(),s=stJ();
- var fresh=s.ts&&(Date.now()-s.ts<180000);
- var stage=!r?'off':(!fresh?'check':(s.stage||'waiting'));
- $('s_list').style.display=sview==='list'?'block':'none';$('s_det').style.display=sview==='det'?'block':'none';
- $('s_sub').textContent=(r?('On - '+(stage==='check'?'checking...':(STG[stage]||'waiting'))):'Off')+'  |  '+tfName(Bot.tf());
- if(sview!=='det')return;
- $('s_sw').className='sw'+(r?' on':'');$('s_onl').textContent=r?'ON':'OFF';
- $('s_stage').className='stg '+(r?stage:'');
- $('s_stage').textContent=!r?'OFF - turn the switch on':(stage==='check'?'Checking the market...':(STG[stage]||'WAITING'));
- $('s_info').textContent=r&&fresh?('Gold '+(s.price?s.price.toFixed(2):'--')+'  |  Trend '+(s.trend||'--')+'  |  ADX '+(s.adx?s.adx.toFixed(1):'--')):'';
- $('s_note').textContent=r?(s.note||''):'';
- var live=(r&&fresh&&s.flags&&s.tf===Bot.tf())?s.flags:null,fon=Bot.flagsOn();
- $('s_flags').innerHTML=FLN.map(function(nm,i){
-  var on=fon.charAt(i)==='1',f=live?live[i]:null;
-  var mk=!on?'<b class="mut">&#8211;</b>':(f?'<b class="'+(f.ok?'g':'r')+'">'+(f.ok?'&#10004;':'&#10008;')+'</b>':'<b class="mut">&#8226;</b>');
-  var sub=!on?'switched off - not needed':(f?f.v:'');
-  return '<div class="fl" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="'+(on?'':'opacity:.5')+'">'+mk+esc(f&&on?f.n:nm)+(sub?'<div class="mut" style="margin-left:22px">'+esc(sub)+'</div>':'')+'</div><div class="sw'+(on?' on':'')+'" onclick="togFlag('+i+')"><i></i></div></div>'}).join('');
- $('berr').textContent=Bot.err()||s.serr||'';
- var dp=s.dayPnl||0;$('s_day').textContent=r?('Today: '+(dp>=0?'+':'')+dp.toFixed(2)+' $'):'';
- var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
- $('s_trades').innerHTML=a.length?a.map(function(x){
-  var st=x.state,cls=st==='closed'?(x.profit>=0?'win':'loss'):'',pl=(x.profit!==undefined)?'<span class="pl '+(x.profit>=0?'g':'r')+'">'+(x.profit>=0?'+':'')+x.profit.toFixed(2)+' $</span>':'';
-  var lab=st==='closed'?'Closed':st==='open'?'Open':st==='sent'?'Sending':st==='failed'?'Failed':'Skipped';
-  return '<div class="card '+cls+'"><div class="r1"><b>'+esc(x.side)+' '+x.entry.toFixed(2)+'</b>'+pl+'</div><div class="mut">'+lab+' - '+new Date(x.t*1000).toLocaleString()+'</div><div class="mut">SL $'+x.slUsd.toFixed(2)+'  TP $'+x.tpUsd.toFixed(2)+(x.note?'<br>'+esc(x.note):'')+'</div></div>'}).join(''):'<div class="mut c">No trades yet</div>';
 }
 function sv(){Bot.save($('a').value,$('b').value,parseInt($('c').value,10),parseInt($('d').value,10));toast('Saved')}
 
