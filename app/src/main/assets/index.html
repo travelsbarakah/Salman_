@@ -41,6 +41,14 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 .box p{font-size:16px;margin:0 0 14px}
 .price{font-size:44px;font-weight:bold;text-align:center;margin:8px 0}
 .line{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #222}
+.sw{width:58px;height:32px;border-radius:16px;background:#444;position:relative;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:13px;background:#fff;transition:left .15s}
+.sw.on{background:var(--g)}.sw.on i{left:29px}
+.fl{padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.fl b{display:inline-block;width:22px}
+.stg{padding:12px;border-radius:10px;background:var(--card);text-align:center;font-size:17px;font-weight:bold;margin:10px 0}
+.stg.signal,.stg.open{background:#1f3a5f}.stg.limit{background:#8e1b1b}
+.sc{padding:14px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
 </style></head><body>
 <div class="top"><b>Gold Bot</b><span id="badge" class="badge">Not connected</span></div>
 
@@ -75,16 +83,35 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 </div>
 
 <div id="p_bot" class="page">
- <div class="price" id="price">--</div>
- <div class="c" id="st">Stopped</div>
- <div class="line"><span>Trend</span><b id="tr">--</b></div>
- <div class="line"><span>ADX</span><b id="ax">--</b></div>
- <div class="line"><span>ATR</span><b id="at">--</b></div>
- <div class="line"><span>Session</span><b id="se">--</b></div>
- <button id="btn" class="bg" style="margin-top:14px" onclick="tg()">START</button>
- <div class="err" id="berr"></div>
- <h3>Signals (gold 15 minute screener)</h3>
- <div id="list"></div>
+ <div id="s_list">
+  <h3>My strategies</h3>
+  <div class="sc" onclick="openStrat()"><div><b>EMA + ADX Gold 15m</b><div class="mut" id="s_sub">Off</div></div><div class="mut">&#8250;</div></div>
+ </div>
+ <div id="s_det" style="display:none">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px">
+   <div><button class="bn" style="font-size:14px;padding:8px 12px;width:auto" onclick="backStrat()">&#8249; Back</button></div>
+   <div style="display:flex;align-items:center;gap:10px"><b id="s_onl">OFF</b><div class="sw" id="s_sw" onclick="togStrat()"><i></i></div></div>
+  </div>
+  <h3 style="margin-top:6px">EMA + ADX Gold 15m</h3>
+  <div class="stg" id="s_stage">OFF</div>
+  <div class="mut c" id="s_info"></div>
+  <div class="mut" id="s_note" style="margin:6px 0"></div>
+  <h3>Flags needed to enter a trade</h3>
+  <div id="s_flags"><div class="mut c">Turn the strategy on to see the flags</div></div>
+  <h3>Trade settings</h3>
+  <div class="grid">
+   <div><label>Stake ($)</label><input id="s_stake" type="number" inputmode="decimal"></div>
+   <div><label>Multiplier</label><input id="s_mult" type="number" inputmode="numeric"></div>
+  </div>
+  <label>Daily loss limit ($)</label><input id="s_lim" type="number" inputmode="decimal" style="margin-bottom:6px">
+  <div class="mut" style="margin-bottom:8px">Stop loss and take profit follow the strategy: risk 1 to make 2. Auto trades only run on the Demo account.</div>
+  <button class="bn" style="font-size:15px;padding:11px" onclick="saveStrat()">Save settings</button>
+  <div class="err" id="berr"></div>
+  <h3>Trades</h3>
+  <div class="mut" id="s_day" style="margin-bottom:6px"></div>
+  <div id="s_trades"><div class="mut c">No trades yet</div></div>
+  <button class="bn" style="font-size:14px;padding:10px;margin-top:8px" onclick="clearTr()">Clear trade list</button>
+ </div>
 </div>
 
 <div id="p_set" class="page">
@@ -107,7 +134,7 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
  <button class="bn" style="font-size:15px;padding:11px;margin-top:10px" onclick="Bot.battery()">Allow background (battery)</button>
 </div>
 
-<div class="nav"><div id="n_trade" onclick="tab('trade')">Trade</div><div id="n_acc" onclick="tab('acc')">Accounts</div><div id="n_hist" onclick="tab('hist')">History</div><div id="n_bot" onclick="tab('bot')">Bot</div><div id="n_set" onclick="tab('set')">Settings</div></div>
+<div class="nav"><div id="n_trade" onclick="tab('trade')">Trade</div><div id="n_acc" onclick="tab('acc')">Accounts</div><div id="n_hist" onclick="tab('hist')">History</div><div id="n_bot" onclick="tab('bot')">Strategy</div><div id="n_set" onclick="tab('set')">Settings</div></div>
 <div id="toast"></div>
 <div class="ov" id="modal"><div class="box"><p id="mmsg"></p><div class="two"><button class="bn" id="mno">Cancel</button><button class="bg" id="mok">OK</button></div></div></div>
 <div class="ov" id="modal2"><div class="box"><p id="m2msg"></p>
@@ -289,17 +316,35 @@ function forget(){Bot.forgetToken();credState();toast('Token removed from this p
 function credState(){var c={};try{c=JSON.parse(Bot.creds())}catch(e){}
  $('appid').value=c.appId||'';$('tokstate').textContent=c.hasToken?'A token is saved on this phone.':'No token saved yet.';return c}
 
+var sview='list';
+function stJ(){var s={};try{s=JSON.parse(Bot.state())}catch(e){}return s}
+function openStrat(){sview='det';var c=Bot.stratCfg().split(',');$('s_stake').value=c[0]||'10';$('s_mult').value=c[1]||ls('mult')||'100';$('s_lim').value=c[2]||'30';ref()}
+function backStrat(){sview='list';ref()}
+function saveStrat(){Bot.stratSave($('s_stake').value,$('s_mult').value,$('s_lim').value);toast('Saved')}
+function togStrat(){var on=!Bot.running();if(on){if(!(parseFloat($('s_stake').value)>0)||!(parseFloat($('s_mult').value)>0)){toast('Type a stake and a multiplier first',true);return}Bot.stratSave($('s_stake').value,$('s_mult').value,$('s_lim').value);if(!acct||acct.account_type!=='demo')toast('Pick the Demo account in Accounts for auto trades')}Bot.setStrat(on);setTimeout(ref,600)}
+function clearTr(){ask('Clear the trade list?','Clear',function(){Bot.clearTrades();ref()})}
+var STG={waiting:'WAITING for all flags',signal:'SIGNAL FOUND',open:'TRADE OPEN',limit:'STOPPED: daily loss limit reached'};
 function ref(){
- var s={};try{s=JSON.parse(Bot.state())}catch(e){}
- $('price').textContent=s.price?s.price.toFixed(2):'--';
- $('tr').textContent=s.trend||'--';$('ax').textContent=s.adx?s.adx.toFixed(1):'--';$('at').textContent=s.atr?s.atr.toFixed(2):'--';
- $('se').textContent=s.ses===undefined?'--':(s.ses?'Open':'Closed');
- var r=Bot.running();$('btn').textContent=r?'STOP':'START';$('btn').className=r?'br':'bg';$('st').textContent=r?'Running':'Stopped';
- $('berr').textContent=Bot.err();
- var a=[];try{a=JSON.parse(Bot.sigs())}catch(e){}
- $('list').innerHTML=a.length?a.map(function(x){return '<div class="card '+x.side+'"><b>'+x.side+'</b> '+new Date(x.t*1000).toLocaleString()+'<br>Entry '+x.entry.toFixed(2)+' | SL '+x.sl.toFixed(2)+' | TP '+x.tp.toFixed(2)+'</div>'}).join(''):'<div class="mut c">No signals yet</div>';
+ var r=Bot.running(),s=stJ();
+ var fresh=s.ts&&(Date.now()-s.ts<180000);
+ var stage=!r?'off':(!fresh?'check':(s.stage||'waiting'));
+ $('s_list').style.display=sview==='list'?'block':'none';$('s_det').style.display=sview==='det'?'block':'none';
+ $('s_sub').textContent=r?('On - '+(stage==='check'?'checking...':(STG[stage]||'waiting'))):'Off';
+ if(sview!=='det')return;
+ $('s_sw').className='sw'+(r?' on':'');$('s_onl').textContent=r?'ON':'OFF';
+ $('s_stage').className='stg '+(r?stage:'');
+ $('s_stage').textContent=!r?'OFF - turn the switch on':(stage==='check'?'Checking the market...':(STG[stage]||'WAITING'));
+ $('s_info').textContent=r&&fresh?('Gold '+(s.price?s.price.toFixed(2):'--')+'  |  Trend '+(s.trend||'--')+'  |  ADX '+(s.adx?s.adx.toFixed(1):'--')):'';
+ $('s_note').textContent=r?(s.note||''):'';
+ $('s_flags').innerHTML=(r&&fresh&&s.flags)?s.flags.map(function(f){return '<div class="fl"><b class="'+(f.ok?'g':'r')+'">'+(f.ok?'&#10004;':'&#10008;')+'</b>'+esc(f.n)+'<div class="mut" style="margin-left:22px">'+esc(f.v)+'</div></div>'}).join(''):'<div class="mut c">Turn the strategy on to see the flags</div>';
+ $('berr').textContent=Bot.err()||s.serr||'';
+ var dp=s.dayPnl||0;$('s_day').textContent=r?('Today: '+(dp>=0?'+':'')+dp.toFixed(2)+' $'):'';
+ var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
+ $('s_trades').innerHTML=a.length?a.map(function(x){
+  var st=x.state,cls=st==='closed'?(x.profit>=0?'win':'loss'):'',pl=(x.profit!==undefined)?'<span class="pl '+(x.profit>=0?'g':'r')+'">'+(x.profit>=0?'+':'')+x.profit.toFixed(2)+' $</span>':'';
+  var lab=st==='closed'?'Closed':st==='open'?'Open':st==='sent'?'Sending':st==='failed'?'Failed':'Skipped';
+  return '<div class="card '+cls+'"><div class="r1"><b>'+esc(x.side)+' '+x.entry.toFixed(2)+'</b>'+pl+'</div><div class="mut">'+lab+' - '+new Date(x.t*1000).toLocaleString()+'</div><div class="mut">SL $'+x.slUsd.toFixed(2)+'  TP $'+x.tpUsd.toFixed(2)+(x.note?'<br>'+esc(x.note):'')+'</div></div>'}).join(''):'<div class="mut c">No trades yet</div>';
 }
-function tg(){if(Bot.running())Bot.stop();else Bot.start();setTimeout(ref,400)}
 function sv(){Bot.save($('a').value,$('b').value,parseInt($('c').value,10),parseInt($('d').value,10));toast('Saved')}
 
 (function init(){

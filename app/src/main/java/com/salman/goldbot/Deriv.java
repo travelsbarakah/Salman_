@@ -34,6 +34,11 @@ public class Deriv {
 
     public Deriv(Out o) { out = o; }
 
+    public void setCreds(String app, String token) {
+        appId = app == null ? "" : app.trim();
+        pat = token == null ? "" : token.trim();
+    }
+
     static String clean(String s) { return s == null ? "" : s.replaceAll("[^A-Za-z0-9_]", ""); }
 
     static String brief(String s) {

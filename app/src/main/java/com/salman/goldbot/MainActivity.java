@@ -197,7 +197,10 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void forgetToken() { sp.edit().remove("pat").apply(); }
         @JavascriptInterface public void login() { dv.login(sp.getString("appid", ""), sp.getString("pat", "")); }
-        @JavascriptInterface public void useAccount(String id, String type, String currency) { dv.useAccount(id, type, currency); }
+        @JavascriptInterface public void useAccount(String id, String type, String currency) {
+            sp.edit().putString("acct_id", id == null ? "" : id).putString("acct_type", type == null ? "" : type).putString("acct_cur", currency == null ? "USD" : currency).apply();
+            dv.useAccount(id, type, currency);
+        }
         @JavascriptInterface public void chart(String symbol, String gran) { dv.chart(symbol, (int) d(gran, 60)); }
         @JavascriptInterface public void order(String side, String symbol, String stake, String mult, String sl, String tp) {
             dv.order(side, symbol, d(stake, 0), d(mult, 0), d(sl, 0), d(tp, 0));
@@ -205,6 +208,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void close(String contractId) { dv.close((long) d(contractId, 0)); }
         @JavascriptInterface public void edit(String contractId, String sl, String tp) { dv.edit((long) d(contractId, 0), sl, tp); }
         @JavascriptInterface public void history() { dv.history(); }
+
+        // ---- strategy page
+        @JavascriptInterface public void setStrat(boolean on) {
+            sp.edit().putBoolean("run", on).apply();
+            if (on) startSvc(); else stopService(new Intent(MainActivity.this, BotService.class));
+        }
+        @JavascriptInterface public String stratCfg() { return sp.getString("stake", "10") + "," + sp.getString("mult", "") + "," + sp.getString("lim", "30"); }
+        @JavascriptInterface public void stratSave(String stake, String mult, String lim) {
+            sp.edit().putString("stake", String.valueOf(d(stake, 10))).putString("mult", String.valueOf((long) d(mult, 100))).putString("lim", String.valueOf(d(lim, 30))).apply();
+        }
+        @JavascriptInterface public String trades() { return sp.getString("trades", "[]"); }
+        @JavascriptInterface public void clearTrades() { sp.edit().putString("trades", "[]").apply(); }
 
         // ---- self update
         @JavascriptInterface public String version() { return myName() + " (build " + myCode() + ")"; }
