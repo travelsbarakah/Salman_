@@ -303,6 +303,7 @@ public class BotService extends Service {
         Ea.P p = Ea.params(sp, id);
         String sym = Ea.sym(sp, id), sname = Ea.name(id);
         double slUsd = Ea.safeUsd(id, stake, mult, entry, vsl);
+        double tpUsd = Ea.isEa(id) ? 0 : Math.round(slUsd * 2.0 * 100.0) / 100.0;   // update 12 strategies: stop and 1:2 target, both held by Deriv
         String type = sp.getString("acct_type", "");
         String why = "";
         if (!type.equals("demo")) why = "No demo account selected (Accounts tab)";
@@ -319,7 +320,7 @@ public class BotService extends Service {
         o.put("sl", vsl);
         o.put("vsl", vsl);
         o.put("slUsd", slUsd);
-        o.put("tpUsd", 0);
+        o.put("tpUsd", tpUsd);
         o.put("cnt", 0);
         o.put("streak", 0);
         o.put("lastEp", ep);
@@ -332,7 +333,7 @@ public class BotService extends Service {
         o.put("state", "sent");
         addTrade(o);
         sentAt = System.currentTimeMillis();
-        dv.order(side, sym, stake, mult, slUsd, 0);
+        dv.order(side, sym, stake, mult, slUsd, tpUsd);
     }
 
     /** open trades of this strategy: run the EA exit rules on every candle that closed since, and on the live price */
@@ -389,7 +390,7 @@ public class BotService extends Service {
         final String sym = Ea.sym(sp, lid);
         final CountDownLatch lt = new CountDownLatch(1);
         final String[] res = new String[1];
-        final int count = (sk || neu) ? 500 : 400;
+        final int count = neu ? Ea.liveCount(lid, Ea.params(sp, lid), tf) : sk ? 500 : 400;
         WebSocket ws = cl.newWebSocket(new Request.Builder().url(URL).build(), new WebSocketListener() {
             public void onOpen(WebSocket x, Response r) {
                 x.send("{\"ticks_history\":\"" + sym + "\",\"adjust_start_time\":1,\"count\":" + count + ",\"end\":\"latest\",\"granularity\":" + tf + ",\"style\":\"candles\"}");
@@ -425,7 +426,7 @@ public class BotService extends Service {
             sname = Ea.name(lid);
             boolean[] en = Strat.parseOn(sp.getString(lid + "_fon", ""));
             Ea.P ep8 = Ea.params(sp, lid);
-            Ea.Ctx k = Ea.ctx(x);
+            Ea.Ctx k = Ea.ctx(x, ea, tf);
             Ea.St st = new Ea.St();
             Ea.Res r = null;
             for (int i = 21; i <= L; i++) r = Ea.step(lid, k, i, st, ep8, en);
@@ -434,11 +435,11 @@ public class BotService extends Service {
                 q.put("n", r.nm[i]); q.put("ok", r.ok[i]); q.put("v", r.dt[i]); q.put("on", i != Ea.ADX || en[i]);
                 fl.put(q);
             }
-            fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = 0;
+            fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = Ea.isEa(lid) ? 0 : r.entry + 2 * (r.entry - r.sl);
             if (fire && sp.getLong(lid + "_last", 0) == ep) fire = false;
             if (fire) sp.edit().putLong(lid + "_last", ep).apply();
             info = Ea.symName(sym) + " " + f(c[L]) + "  |  ADX " + f(x.ax[L]) + "  |  open " + openOf(sname) + " of " + ep8.max;
-            manageOpen(lid, k, ea, L, curPx);
+            if (Ea.isEa(lid)) manageOpen(lid, k, ea, L, curPx);   // the six newer strategies leave stop and target to Deriv
         } else if (sk) {
             sname = "SK";
             boolean[] en = Strat.parseOn(sp.getString("sk_fon", ""));
@@ -472,7 +473,7 @@ public class BotService extends Service {
         }
         String side = buy ? "BUY" : "SELL";
         if (fire) {
-            String msg = side + " @ " + f(entry) + "  SL " + f(sl) + (neu ? "" : "  TP " + f(tp)) + "  (" + Strat.tfName(tf) + ")";
+            String msg = side + " @ " + f(entry) + "  SL " + f(sl) + ((neu && Ea.isEa(lid)) ? "" : "  TP " + f(tp)) + "  (" + Strat.tfName(tf) + ")";
             Notification nn = new Notification.Builder(this, "sig").setContentTitle((neu ? Ea.symName(sym).toUpperCase() : "GOLD") + " " + side + " - " + sname).setContentText(msg).setSmallIcon(android.R.drawable.ic_menu_compass).setAutoCancel(true).build();
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify((int) (ep % 100000), nn);
             if (neu) execNew(lid, side, entry, sl, ep); else execute(sname, side, entry, sl, tp, ep);

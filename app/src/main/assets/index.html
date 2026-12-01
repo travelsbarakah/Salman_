@@ -96,6 +96,12 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
   <div class="sc" style="margin-top:10px" onclick="openStrat('sb')"><div><b>Strict_1_Min_BTC</b><div class="mut">Bollinger reference candle, Bitcoin</div><div class="mut" id="sub_sb">Off</div></div><div class="mut">&#8250;</div></div>
   <div class="sc" style="margin-top:10px" onclick="openStrat('sn')"><div><b>Sniper</b><div class="mut">Swing offset trigger (SwingOffsetEA)</div><div class="mut" id="sub_sn">Off</div></div><div class="mut">&#8250;</div></div>
   <div class="sc" style="margin-top:10px" onclick="openStrat('bb')"><div><b>BB_BuySell_EA_v2</b><div class="mut">Bollinger band reclaim</div><div class="mut" id="sub_bb">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('rs')"><div><b>RSI Pullback (EMA200)</b><div class="mut">Buy dips in an uptrend, sell rallies in a downtrend</div><div class="mut" id="sub_rs">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('st')"><div><b>Supertrend</b><div class="mut">Enter when the Supertrend line flips</div><div class="mut" id="sub_st">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('dn')"><div><b>Donchian Breakout</b><div class="mut">Break of the 20 candle high or low</div><div class="mut" id="sub_dn">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('mc')"><div><b>MACD Cross (EMA200)</b><div class="mut">MACD crosses its signal line with the trend</div><div class="mut" id="sub_mc">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('pa')"><div><b>Engulfing / Pin Bar S-R</b><div class="mut">Reversal candle at support or resistance</div><div class="mut" id="sub_pa">Off</div></div><div class="mut">&#8250;</div></div>
+  <div class="sc" style="margin-top:10px" onclick="openStrat('br')"><div><b>BB Reclaim + Trend</b><div class="mut">Bollinger reclaim with a trend filter (T4Dreamer indicator)</div><div class="mut" id="sub_br">Off</div></div><div class="mut">&#8250;</div></div>
  </div>
  <div id="s_det" style="display:none">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px">
@@ -404,6 +410,30 @@ var SD={
   desc:'Bollinger Bands (20, 1.5) reclaim. After a candle fully outside the band, a candle that closes back inside enters (below the lower band = BUY, above the upper band = SELL). Several trades at once.',
   fl:['A candle was fully outside the band','Last candle closed back inside the band','ADX above minimum'],
   lab:['ADX minimum','Max trades at once','Same-colour candles for the profit exit','','']},
+ rs:{name:'RSI Pullback (EMA200)',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: behind the last 5 candles plus a buffer of ATR. Take profit: 1:2 (stop and target are both held by Deriv; the stop is capped under the stake).',
+  desc:'RSI(14) pullback with a trend filter. In an uptrend (price above EMA200) a BUY comes when RSI dips below the level and crosses back up through it. In a downtrend (price below EMA200) a SELL comes when RSI rises above 100 minus the level and crosses back down.',
+  fl:['Price on the right side of EMA200','RSI crossed back through the level','ADX above minimum'],
+  lab:['ADX minimum','Max trades at once','RSI oversold level (sell uses 100 minus it)','Stop buffer (x ATR)','']},
+ st:{name:'Supertrend',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: the Supertrend line (at least 0.3 x ATR away). Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
+  desc:'Supertrend (ATR based). A BUY comes when the line turns up while price is above EMA200, a SELL when it turns down while price is below EMA200.',
+  fl:['Price on the right side of EMA200','Supertrend just turned','ADX above minimum'],
+  lab:['ADX minimum','Max trades at once','Supertrend ATR period','Supertrend factor','']},
+ dn:{name:'Donchian Breakout',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: a multiple of ATR from the entry. Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
+  desc:'Donchian channel breakout (turtle style). A BUY comes when a candle closes above the highest high of the last N candles while price is above EMA200; a SELL when it closes below the lowest low while price is below EMA200.',
+  fl:['Price on the right side of EMA200','Closed beyond the channel','ADX above minimum'],
+  lab:['ADX minimum','Max trades at once','Channel length (candles)','Stop distance (x ATR)','']},
+ mc:{name:'MACD Cross (EMA200)',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: behind the last candles plus a buffer of ATR. Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
+  desc:'MACD (12, 26, 9) crossing its signal line in the direction of the EMA200 trend. This one gives many false signals on M1: try M5 or M15.',
+  fl:['Price on the right side of EMA200','MACD crossed its signal line','ADX above minimum'],
+  lab:['ADX minimum','Max trades at once','Stop: look back (candles)','Stop buffer (x ATR)','']},
+ pa:{name:'Engulfing / Pin Bar S-R',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: beyond the signal candle (and the one before) plus a buffer of ATR. Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
+  desc:'Price action. A bullish engulfing or hammer candle at support (near the lowest low of the last N candles) is a BUY; a bearish engulfing or shooting star candle at resistance (near the highest high) is a SELL.',
+  fl:['Price at support or resistance','Engulfing or pin bar candle','ADX above minimum'],
+  lab:['ADX minimum','Max trades at once','Support / resistance look back (candles)','Stop buffer (x ATR)','']},
+ br:{name:'BB Reclaim + Trend',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: beyond the last two candles plus 0.5 x ATR. Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
+  desc:'Your TradingView indicator BB Reclaim + Trend Filter (T4Dreamer). A candle fully outside the Bollinger Bands (20, 1.5), then a candle that closes back inside, with the trend line agreeing (green = buy only, red = sell only). The trend line is an ALMA of the closes on a slower time frame. If the signal comes against the trend and you set Wait to 1, it waits for the trend to flip.',
+  fl:['Trend line agrees with the trade','Reclaim of the Bollinger Band','ADX above minimum'],
+  lab:['ADX minimum','Max trades at once','Wait for the trend to flip after the signal (0 = no, 1 = yes)','Trend bandwidth (1 to 20, indicator default 8)','Trend time frame in minutes (5, 15, 30 or 60)']},
  sk:{name:'SK',tfs:[300,900],desc:'London open range sweep: when price pokes past the Asian range and closes back inside, trade back into the range (sweep above = SELL, sweep below = BUY). Stop beyond the sweep, target 1:2, one trade a day.',
   fl:['Inside the trade window','Asian range found','Price swept past the range','Candle closed back inside the range','Only one trade per day'],
   lab:['Asian range start (UTC hour)','Asian range end (UTC hour)','Trade window start (UTC hour)','Trade window end (UTC hour)','Stop buffer (x ATR)']}
@@ -425,7 +455,7 @@ function loadTfCfg(){var c=Bot.tfCfg().split(','),L=SD[cur].lab,nb=SD[cur].nb||4
  ['s_adx','s_atr','s_sh','s_eh'].forEach(function(id,i){$(id).parentNode.style.display=i<nb?'block':'none'});
  $('s_rule').textContent=SD[cur].rule||'Stop loss and take profit follow the strategy: risk 1 to make 2.';
  $('s_symw').style.display=SD[cur].syms?'block':'none';symChips();
- $('s_x5w').style.display=cur==='sk'?'block':'none';
+ $('s_x5w').style.display=(cur==='sk'||cur==='br')?'block':'none';
  $('s_tfl').textContent='Settings for '+SD[cur].name+' ('+tfName(Bot.tf())+')'}
 function symChips(){if(!SD[cur].syms)return;var g=Bot.sym();$('s_syms').innerHTML=SYMS.map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickStratSym(\''+t[0]+'\')">'+t[1]+'</div>'}).join('')}
 function pickStratSym(sy){Bot.setSym(sy);symChips();ref()}
@@ -444,7 +474,7 @@ function ref(){
  var mine=r&&lv===cur,fresh=tsOk&&s.live===cur;
  var stage=!mine?'off':(!fresh?'check':(s.stage||'waiting'));
  $('s_list').style.display=sview==='list'?'block':'none';$('s_det').style.display=sview==='det'?'block':'none';
- ['ea','sk','sb','sn','bb'].forEach(function(k){var on=r&&lv===k,f2=tsOk&&s.live===k;$('sub_'+k).textContent=(on?('On - '+(!f2?'checking...':(STG[s.stage]||'waiting'))):'Off')+'  |  '+tfName(Bot.tfOf(k))});
+ ['ea','sk','sb','sn','bb','rs','st','dn','mc','pa','br'].forEach(function(k){var on=r&&lv===k,f2=tsOk&&s.live===k;$('sub_'+k).textContent=(on?('On - '+(!f2?'checking...':(STG[s.stage]||'waiting'))):'Off')+'  |  '+tfName(Bot.tfOf(k))});
  if(sview!=='det')return;
  $('s_sw').className='sw'+(mine?' on':'');$('s_onl').textContent=mine?'ON':'OFF';
  $('s_stage').className='stg '+(mine?stage:'');
@@ -470,9 +500,9 @@ function sv(){Bot.save($('a').value,$('b').value,parseInt($('c').value,10),parse
 function saveLim(){var v=$('s_dlim').value;if(v===''||isNaN(parseFloat(v))){toast('Type a number (0 = no limit)',true);return}Bot.setLim(v);toast('Daily loss limit saved')}
 
 /* ---------------- Test page (update 11) ---------------- */
-var T_ST=[['ea','EMA + ADX Gold'],['sk','SK'],['sb','Strict_1_Min_BTC'],['sn','Sniper'],['bb','BB_BuySell_EA_v2']];
+var T_ST=[['ea','EMA + ADX Gold'],['sk','SK'],['sb','Strict_1_Min_BTC'],['sn','Sniper'],['bb','BB_BuySell_EA_v2'],['rs','RSI Pullback (EMA200)'],['st','Supertrend'],['dn','Donchian Breakout'],['mc','MACD Cross (EMA200)'],['pa','Engulfing / Pin Bar S-R'],['br','BB Reclaim + Trend']];
 var T_MODES=[['own',"Strategy's own"],['r12','1:2'],['trail','Trailing SL'],['c3','3 Candle']];
-var T_HINT={own:"EMA + ADX and SK use their stop and a 1:2 target (same as 1:2). The three EA strategies use their own EA exit rules.",
+var T_HINT={own:"EMA + ADX, SK and the six newer strategies (RSI, Supertrend, Donchian, MACD, Engulfing / Pin Bar, BB Reclaim) use their stop and a 1:2 target (same as 1:2). Strict_1_Min_BTC, Sniper and BB_BuySell_EA_v2 use their own EA exit rules.",
  r12:"Stop loss from the strategy, take profit at 2 times the risk.",
  trail:"Stop loss from the strategy, then it follows the lowest low (buy) or highest high (sell) of the last 3 candles and never moves back. No target.",
  c3:"Stop loss from the strategy. Exit at the close after 3 candles in a row in your direction, only while in profit."};
@@ -488,7 +518,7 @@ function tJobs(){
  var jobs=[],seen={};
  tSel.st.forEach(function(s){tSel.tfs.forEach(function(tf){tSel.modes.forEach(function(m){
   tf=+tf;if(s==='sk'&&tf!==300&&tf!==900)return;
-  var md=m;if((s==='ea'||s==='sk')&&m==='own')md='r12';
+  var md=m;if(s!=='sb'&&s!=='sn'&&s!=='bb'&&m==='own')md='r12';
   var key=s+'|'+tf+'|'+md;if(seen[key])return;seen[key]=1;jobs.push({s:s,tf:tf,mode:md})})})});
  return jobs;
 }
@@ -529,7 +559,7 @@ function testRender(){
 function tGo(){
  var jobs=tJobs();
  if(!jobs.length){toast('Choose a strategy, a time frame and an exit option',true);return}
- if(jobs.length>24){toast('Most 24 tests at once. Untick a few.',true);return}
+ if(jobs.length>60){toast('Most 60 tests at once. Untick a few.',true);return}
  var m=Bot.tStart(JSON.stringify(jobs),tSel.days,!!tSel.refresh);
  if(m){toast(m,true);return}
  tSel.refresh=false;testRender();$('t_err').textContent='';

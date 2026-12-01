@@ -20,7 +20,7 @@ import java.util.*;
 public class Tester {
     static final String OWN = "own", R12 = "r12", TRAIL = "trail", C3 = "c3";
     static final int R_SL = 1, R_TP = 2, R_TRAIL = 3, R_C3 = 4, R_EA = 5, R_SAFE = 6, R_EASTOP = 7;
-    static final int MAX_JOBS = 24, MAX_TRADES_SAVED = 3000, MAX_RECORDS = 200;
+    static final int MAX_JOBS = 60, MAX_TRADES_SAVED = 3000, MAX_RECORDS = 200;
     static final Object LOCK = new Object();
 
     static volatile boolean running = false;
@@ -63,7 +63,7 @@ public class Tester {
     static String sname(String sid) { return Ea.isNew(sid) ? Ea.name(sid) : "sk".equals(sid) ? "SK" : "EMA + ADX Gold"; }
 
     static String modeName(String sid, String mode) {
-        boolean old = "ea".equals(sid) || "sk".equals(sid);
+        boolean old = !Ea.isEa(sid);
         if (OWN.equals(mode)) return old ? "1:2" : "EA's own exit";
         if (R12.equals(mode)) return "1:2";
         if (TRAIL.equals(mode)) return "Trailing SL";
@@ -118,7 +118,7 @@ public class Tester {
                 if (!(j.tf == 60 || j.tf == 300 || j.tf == 900 || j.tf == 1800 || j.tf == 3600)) continue;
                 if ("sk".equals(j.sid) && j.tf != 300 && j.tf != 900) continue;
                 if (!(OWN.equals(j.mode) || R12.equals(j.mode) || TRAIL.equals(j.mode) || C3.equals(j.mode))) continue;
-                if (("ea".equals(j.sid) || "sk".equals(j.sid)) && OWN.equals(j.mode)) j.mode = R12;   // their own exit is the 1:2 target
+                if (!Ea.isEa(j.sid) && OWN.equals(j.mode)) j.mode = R12;   // their own exit is the stop and the 1:2 target
                 boolean dup = false;
                 for (int q = 0; q < jobs.size(); q++) {
                     Job z = jobs.get(q);
@@ -235,12 +235,12 @@ public class Tester {
         long[] ep = d.ep;
         double[] o = d.o, h = d.h, l = d.l, c = d.c;
         Strat.Ind x = d.x;
-        if (neu && d.k == null) d.k = Ea.ctx(x);
+        if (neu && d.k == null) d.k = Ea.ctx(x, ep, d.tf);
         Ea.Ctx k = d.k;
         Ea.St st = neu ? new Ea.St() : null;
 
         long cutoff = ep[n - 1] - (long) days * 86400L;
-        int warm = neu ? 80 : sk ? 30 : 210;
+        int warm = neu ? (Ea.isEa(sid) ? 80 : 210) : sk ? 30 : 210;
         int start = warm;
         while (start < n && ep[start] < cutoff) start++;
         if (start < warm) start = warm;
@@ -446,9 +446,12 @@ public class Tester {
             } else if (Ea.SB.equals(sid)) {
                 set.put("Max trades at once " + p.max);
                 set.put("Set-up valid for " + (int) p.p3 + " candles (0 = no limit), stop distance " + fn(p.p4) + " points");
-            } else {
+            } else if (Ea.BB.equals(sid)) {
                 set.put("Max trades at once " + p.max);
                 set.put((int) p.p3 + " same-colour candles for the profit exit");
+            } else {
+                set.put("Max trades at once " + p.max);
+                set.put(Ea.stdText(sid, p));
             }
         } else if (sk) {
             set.put("Asian range " + kas + " to " + kae + " UTC, trade window " + ksh + " to " + keh + " UTC");

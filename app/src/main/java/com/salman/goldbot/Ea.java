@@ -12,6 +12,8 @@ import java.util.Locale;
  */
 public class Ea {
     static final String SB = "sb", SN = "sn", BB = "bb";
+    // update 12: six more strategies. Their own exit is the stop plus a 1:2 target (held by Deriv)
+    static final String RS = "rs", ST = "st", DN = "dn", MC = "mc", PA = "pa", BR = "br";
     static final String GOLD = "frxXAUUSD", BTC = "cryBTCUSD";
     static final int NF = 3, ADX = 2, WARM = 60;
     static final double PT = 0.01;          // GUESS: one MT5 point = 0.01 price units on gold and Bitcoin
@@ -19,9 +21,20 @@ public class Ea {
     static final int BBLEN = 20;
     static final double BBDEV = 1.5;
 
-    static boolean isNew(String id) { return SB.equals(id) || SN.equals(id) || BB.equals(id); }
+    static boolean isEa(String id) { return SB.equals(id) || SN.equals(id) || BB.equals(id); }
+
+    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id); }
+
+    /** true for every strategy that runs through this class (the 3 EA ones and the 6 added in update 12) */
+    static boolean isNew(String id) { return isEa(id) || isStd(id); }
 
     static String name(String id) {
+        if (RS.equals(id)) return "RSI Pullback (EMA200)";
+        if (ST.equals(id)) return "Supertrend";
+        if (DN.equals(id)) return "Donchian Breakout";
+        if (MC.equals(id)) return "MACD Cross (EMA200)";
+        if (PA.equals(id)) return "Engulfing / Pin Bar S-R";
+        if (BR.equals(id)) return "BB Reclaim + Trend";
         return SB.equals(id) ? "Strict_1_Min_BTC" : SN.equals(id) ? "Sniper" : "BB_BuySell_EA_v2";
     }
 
@@ -47,29 +60,96 @@ public class Ea {
 
     /** settings: adx = ADX minimum, max = trades at once, p3 and p4 are explained per strategy in the page labels */
     static class P {
-        double adx, p3, p4;
+        double adx, p3, p4, p5;   // p5 is only used by BB Reclaim (trend time frame in minutes)
         int max;
     }
 
     static P params(SharedPreferences sp, String id) {
         P p = new P();
         p.adx = num(sp, id + "_adx", 20);
-        p.max = (int) Math.max(1, Math.min(20, num(sp, id + "_max", SN.equals(id) ? 1 : 3)));
-        if (SB.equals(id)) { p.p3 = num(sp, id + "_p3", 50); p.p4 = num(sp, id + "_p4", 1000); }
+        p.max = (int) Math.max(1, Math.min(20, num(sp, id + "_max", (SB.equals(id) || BB.equals(id)) ? 3 : 1)));
+        if (isStd(id)) { p.p3 = cleanP3(id, num(sp, id + "_p3", defP3(id))); p.p4 = cleanP4(id, num(sp, id + "_p4", defP4(id))); p.p5 = cleanP5(num(sp, id + "_p5", 5)); }
+        else if (SB.equals(id)) { p.p3 = num(sp, id + "_p3", 50); p.p4 = num(sp, id + "_p4", 1000); }
         else if (SN.equals(id)) { p.p3 = Math.max(1, num(sp, id + "_p3", 5)); p.p4 = Math.max(0.1, num(sp, id + "_p4", 2.8)); }
         else { p.p3 = Math.max(1, num(sp, id + "_p3", 3)); p.p4 = 0; }
         return p;
     }
 
-    /** Candles plus the indicators the EAs use. */
+    // ------------------------------------------------------------ settings of the six strategies added in update 12
+
+    static double defP3(String id) {
+        return RS.equals(id) ? 30 : ST.equals(id) ? 10 : DN.equals(id) ? 20 : MC.equals(id) ? 5 : PA.equals(id) ? 20 : 0;
+    }
+
+    static double defP4(String id) {
+        return RS.equals(id) ? 0.5 : ST.equals(id) ? 3 : DN.equals(id) ? 2 : MC.equals(id) ? 0.5 : PA.equals(id) ? 0.5 : 8;
+    }
+
+    static double cleanP3(String id, double v) {
+        if (RS.equals(id)) return Math.max(5, Math.min(50, v));
+        if (ST.equals(id)) return Math.max(2, Math.min(50, Math.rint(v)));
+        if (DN.equals(id)) return Math.max(2, Math.min(200, Math.rint(v)));
+        if (MC.equals(id)) return Math.max(1, Math.min(50, Math.rint(v)));
+        if (PA.equals(id)) return Math.max(3, Math.min(200, Math.rint(v)));
+        return v >= 0.5 ? 1 : 0;       // BR: 1 = wait for the trend to flip after the signal
+    }
+
+    static double cleanP4(String id, double v) {
+        if (RS.equals(id) || MC.equals(id) || PA.equals(id)) return Math.max(0, Math.min(5, v));
+        if (ST.equals(id)) return Math.max(0.5, Math.min(10, v));
+        if (DN.equals(id)) return Math.max(0.1, Math.min(10, v));
+        return Math.max(1, Math.min(20, v));   // BR: trend bandwidth
+    }
+
+    /** BB Reclaim trend time frame in minutes: 5, 15, 30 or 60 */
+    static double cleanP5(double v) { return v < 10 ? 5 : v < 22 ? 15 : v < 45 ? 30 : 60; }
+
+    /** how many closed candles the live engine must fetch (BB Reclaim needs a long run for its trend line) */
+    static int liveCount(String id, P p, int tf) {
+        if (!BR.equals(id)) return 500;
+        int T = Math.max((int) p.p5 * 60, tf);
+        int K = (int) Math.ceil(4 * p.p4) + 1;
+        int need = (K + 3) * (T / tf) + 60;
+        return Math.max(500, Math.min(5000, need));
+    }
+
+    /** text lines for the settings used, shown in a test record */
+    static String stdText(String id, P p) {
+        if (RS.equals(id)) return "RSI(14) level " + fn(p.p3) + " (sell uses " + fn(100 - p.p3) + "), stop buffer " + fn(p.p4) + " x ATR";
+        if (ST.equals(id)) return "Supertrend ATR period " + (int) p.p3 + ", factor " + fn(p.p4);
+        if (DN.equals(id)) return "Channel " + (int) p.p3 + " candles, stop " + fn(p.p4) + " x ATR";
+        if (MC.equals(id)) return "MACD 12/26/9, stop behind the last " + (int) p.p3 + " candles plus " + fn(p.p4) + " x ATR";
+        if (PA.equals(id)) return "Support / resistance over " + (int) p.p3 + " candles, stop buffer " + fn(p.p4) + " x ATR";
+        return (p.p3 >= 0.5 ? "Waits for the trend to flip after the signal" : "Trades at once when the trend agrees") + ", trend bandwidth " + fn(p.p4) + ", trend time frame " + fn(p.p5) + " min (at least the chart time frame)";
+    }
+
+    static String fn(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v); }
+
+    /** Candles plus the indicators the strategies use. */
     static class Ctx {
         Strat.Ind x;
         double[] bas, up, lo;
+        long[] ep;
+        int tf;
+        double[] rsi, macd, sig;
+        // Supertrend (rebuilt when its settings change)
+        double[] stLine;
+        int[] stDir;
+        int stPer = -1;
+        double stF = -1;
+        // BB Reclaim trend: 1 up, -1 down, 0 not known yet
+        int[] brT;
+        double brBw = -1;
+        int brTm = -1;
     }
 
-    static Ctx ctx(Strat.Ind x) {
+    static Ctx ctx(Strat.Ind x) { return ctx(x, null, 60); }
+
+    static Ctx ctx(Strat.Ind x, long[] ep, int tf) {
         Ctx k = new Ctx();
         k.x = x;
+        k.ep = ep;
+        k.tf = tf;
         int n = x.n;
         k.bas = new double[n]; k.up = new double[n]; k.lo = new double[n];
         for (int i = BBLEN - 1; i < n; i++) {
@@ -80,12 +160,86 @@ public class Ea {
             double sd = Math.sqrt(q / BBLEN);
             k.bas[i] = m; k.up[i] = m + BBDEV * sd; k.lo[i] = m - BBDEV * sd;
         }
+        // RSI(14), Wilder smoothing
+        k.rsi = new double[n];
+        double ag = 0, al = 0;
+        for (int i = 1; i < n; i++) {
+            double ch = x.c[i] - x.c[i - 1], g = ch > 0 ? ch : 0, ls = ch < 0 ? -ch : 0;
+            if (i <= 14) { ag += g / 14; al += ls / 14; }
+            else { ag = (ag * 13 + g) / 14; al = (al * 13 + ls) / 14; }
+            k.rsi[i] = i < 14 ? 50 : (al == 0 ? 100 : 100 - 100 / (1 + ag / al));
+        }
+        // MACD 12 / 26 / 9
+        double[] e12 = Strat.ema(x.c, 12), e26 = Strat.ema(x.c, 26);
+        k.macd = new double[n];
+        for (int i = 0; i < n; i++) k.macd[i] = e12[i] - e26[i];
+        k.sig = Strat.ema(k.macd, 9);
         return k;
+    }
+
+    /** Supertrend line and direction (1 up, -1 down) for the given ATR period and factor; rebuilt only when they change. */
+    static void ensureSt(Ctx k, int per, double f) {
+        if (k.stDir != null && k.stPer == per && k.stF == f) return;
+        int n = k.x.n;
+        double[] h = k.x.h, l = k.x.l, c = k.x.c;
+        double[] atr = new double[n], fu = new double[n], fd = new double[n];
+        k.stLine = new double[n];
+        k.stDir = new int[n];
+        for (int i = 0; i < n; i++) {
+            double tr = i == 0 ? h[0] - l[0] : Math.max(h[i] - l[i], Math.max(Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])));
+            atr[i] = i == 0 ? tr : (atr[i - 1] * (per - 1) + tr) / per;
+            double hl2 = (h[i] + l[i]) / 2, up = hl2 - f * atr[i], dn = hl2 + f * atr[i];
+            if (i == 0) { fu[i] = up; fd[i] = dn; k.stDir[i] = 1; k.stLine[i] = up; continue; }
+            fu[i] = (up > fu[i - 1] || c[i - 1] < fu[i - 1]) ? up : fu[i - 1];
+            fd[i] = (dn < fd[i - 1] || c[i - 1] > fd[i - 1]) ? dn : fd[i - 1];
+            int d = k.stDir[i - 1];
+            if (d == -1 && c[i] > fd[i - 1]) d = 1;
+            else if (d == 1 && c[i] < fu[i - 1]) d = -1;
+            k.stDir[i] = d;
+            k.stLine[i] = d == 1 ? fu[i] : fd[i];
+        }
+        k.stPer = per;
+        k.stF = f;
+    }
+
+    /**
+     * BB Reclaim trend (the TradingView indicator "BB Reclaim + Trend Filter"): an ALMA of the closes on the trend time frame
+     * (5, 15, 30 or 60 minutes as set, or the chart's own time frame when that is slower). Trend is up when the ALMA now (live bar) is above the
+     * ALMA one trend bar ago. ALMA offset 1.0 and sigma 500/bw give a Gaussian of width bw bars ending at the newest bar,
+     * so a window of 4 x bw bars is the same as the indicator's 500 (the rest has no weight).
+     */
+    static void ensureBr(Ctx k, double bw, int tmin) {
+        if (k.brT != null && k.brBw == bw && k.brTm == tmin) return;
+        int n = k.x.n;
+        long[] ep = k.ep;
+        int T = Math.max(tmin * 60, k.tf);
+        int K = (int) Math.ceil(4 * bw) + 1;
+        double[] w = new double[K + 1];
+        double ws = 0;
+        for (int q = 0; q <= K; q++) { w[q] = Math.exp(-(double) q * q / (2 * bw * bw)); ws += w[q]; }
+        int[] t = new int[n];
+        double[] bc = new double[n + 1];
+        int b = -1;
+        long last = Long.MIN_VALUE;
+        for (int i = 0; i < n; i++) {
+            long bk = ep == null ? i : ep[i] / T;
+            if (bk != last) { b++; last = bk; }
+            bc[b] = k.x.c[i];                 // the bar in progress carries the newest close
+            if (b >= K + 1) {
+                double a = 0, cc = 0;
+                for (int q = 0; q <= K; q++) { a += w[q] * bc[b - q]; cc += w[q] * bc[b - 1 - q]; }
+                t[i] = (a / ws) > (cc / ws) ? 1 : -1;
+            }
+        }
+        k.brT = t;
+        k.brBw = bw;
+        k.brTm = tmin;
     }
 
     /** signal memory (armed set-ups, swings), rebuilt by replaying candles */
     static class St {
         boolean bArm, sArm, sellF, buyF;
+        int armed;              // BB Reclaim: 1 buy waiting for the trend, -1 sell waiting, 0 none
         double bH, sL, swH, swL;
         int bBar = -1, sBar = -1;
     }
@@ -144,7 +298,7 @@ public class Ea {
             r.dt[1] = "close " + f(c[i]);
             double d = p.p4 * PT;
             r.sl = r.buy ? c[i] - d : c[i] + d;
-        } else {
+        } else if (SN.equals(id)) {
             boolean known = st.swH > 0 && st.swL > 0 && st.swH > st.swL;
             double leg = known ? st.swH - st.swL : 0, off = leg / p.p4;
             double sT = st.swH + off, bT = st.swL - off;
@@ -157,6 +311,114 @@ public class Ea {
             r.nm[1] = r.buy ? "Price touched the buy trigger (below the swing low)" : "Price touched the sell trigger (above the swing high)";
             r.dt[1] = known ? ("trigger " + f(r.buy ? bT : sT) + "  candle " + f(r.buy ? l[i] : h[i])) : "";
             r.sl = sniperSl(k, i, r.buy, true);
+        } else {
+            double[] E = x.E200;
+            double atr = x.atr[i];
+            boolean up200 = c[i] > E[i], dn200 = c[i] < E[i];
+            String ma = f(E[i]);
+            if (RS.equals(id)) {
+                double lv = p.p3, rs0 = k.rsi[i], rs1 = k.rsi[i - 1];
+                boolean bc = rs1 < lv && rs0 >= lv, sc = rs1 > 100 - lv && rs0 <= 100 - lv;
+                r.buy = bc ? true : sc ? false : up200;
+                a = r.buy ? up200 : dn200;
+                b = r.buy ? bc : sc;
+                r.nm[0] = r.buy ? "Price above EMA200 (uptrend)" : "Price below EMA200 (downtrend)";
+                r.dt[0] = "close " + f(c[i]) + "  EMA200 " + ma;
+                r.nm[1] = r.buy ? "RSI crossed back up through " + fn(lv) : "RSI crossed back down through " + fn(100 - lv);
+                r.dt[1] = "RSI now " + f(rs0) + " (before " + f(rs1) + ")";
+                double ext = r.buy ? l[i] : h[i];
+                for (int q = i - 4; q < i; q++) ext = r.buy ? Math.min(ext, l[q]) : Math.max(ext, h[q]);
+                r.sl = r.buy ? ext - p.p4 * atr : ext + p.p4 * atr;
+            } else if (ST.equals(id)) {
+                ensureSt(k, (int) p.p3, p.p4);
+                boolean fu = k.stDir[i] == 1 && k.stDir[i - 1] == -1, fd = k.stDir[i] == -1 && k.stDir[i - 1] == 1;
+                r.buy = fu ? true : fd ? false : k.stDir[i] == 1;
+                a = r.buy ? up200 : dn200;
+                b = r.buy ? fu : fd;
+                r.nm[0] = r.buy ? "Price above EMA200 (uptrend)" : "Price below EMA200 (downtrend)";
+                r.dt[0] = "close " + f(c[i]) + "  EMA200 " + ma;
+                r.nm[1] = r.buy ? "Supertrend just turned up" : "Supertrend just turned down";
+                r.dt[1] = "line " + f(k.stLine[i]) + "  trend " + (k.stDir[i] == 1 ? "UP" : "DOWN");
+                r.sl = k.stLine[i];
+            } else if (DN.equals(id)) {
+                int N = (int) p.p3;
+                double hh = -1e18, ll = 1e18;
+                for (int q = i - N; q < i; q++) { if (q < 0) continue; hh = Math.max(hh, h[q]); ll = Math.min(ll, l[q]); }
+                boolean bu = c[i] > hh, sd = c[i] < ll;
+                r.buy = bu ? true : sd ? false : up200;
+                a = r.buy ? up200 : dn200;
+                b = r.buy ? bu : sd;
+                r.nm[0] = r.buy ? "Price above EMA200 (uptrend)" : "Price below EMA200 (downtrend)";
+                r.dt[0] = "close " + f(c[i]) + "  EMA200 " + ma;
+                r.nm[1] = r.buy ? "Closed above the " + N + " candle high" : "Closed below the " + N + " candle low";
+                r.dt[1] = "close " + f(c[i]) + "  high " + f(hh) + "  low " + f(ll);
+                r.sl = r.buy ? c[i] - p.p4 * atr : c[i] + p.p4 * atr;
+            } else if (MC.equals(id)) {
+                boolean cu = k.macd[i - 1] <= k.sig[i - 1] && k.macd[i] > k.sig[i];
+                boolean cd = k.macd[i - 1] >= k.sig[i - 1] && k.macd[i] < k.sig[i];
+                r.buy = cu ? true : cd ? false : up200;
+                a = r.buy ? up200 : dn200;
+                b = r.buy ? cu : cd;
+                r.nm[0] = r.buy ? "Price above EMA200 (uptrend)" : "Price below EMA200 (downtrend)";
+                r.dt[0] = "close " + f(c[i]) + "  EMA200 " + ma;
+                r.nm[1] = r.buy ? "MACD crossed up through its signal line" : "MACD crossed down through its signal line";
+                r.dt[1] = "MACD " + String.format(Locale.US, "%.3f", k.macd[i]) + "  signal " + String.format(Locale.US, "%.3f", k.sig[i]);
+                int L = (int) p.p3;
+                double ext = r.buy ? l[i] : h[i];
+                for (int q = i - L + 1; q < i; q++) if (q >= 0) ext = r.buy ? Math.min(ext, l[q]) : Math.max(ext, h[q]);
+                r.sl = r.buy ? ext - p.p4 * atr : ext + p.p4 * atr;
+            } else if (PA.equals(id)) {
+                int N = (int) p.p3;
+                double sup = 1e18, res = -1e18;
+                for (int q = i - N; q < i; q++) { if (q < 0) continue; sup = Math.min(sup, l[q]); res = Math.max(res, h[q]); }
+                double body = Math.abs(c[i] - o[i]), rng = h[i] - l[i];
+                double lowW = Math.min(o[i], c[i]) - l[i], upW = h[i] - Math.max(o[i], c[i]);
+                boolean bullEng = c[i - 1] < o[i - 1] && c[i] > o[i] && c[i] >= o[i - 1] && o[i] <= c[i - 1];
+                boolean bearEng = c[i - 1] > o[i - 1] && c[i] < o[i] && c[i] <= o[i - 1] && o[i] >= c[i - 1];
+                boolean bullPin = rng > 0 && lowW >= 2 * body && lowW >= 0.6 * rng;
+                boolean bearPin = rng > 0 && upW >= 2 * body && upW >= 0.6 * rng;
+                boolean bp = bullEng || bullPin, sp2 = bearEng || bearPin;
+                boolean atSup = l[i] <= sup + 0.25 * atr, atRes = h[i] >= res - 0.25 * atr;
+                r.buy = (bp && atSup) ? true : (sp2 && atRes) ? false : bp ? true : sp2 ? false : c[i] < (sup + res) / 2;
+                a = r.buy ? atSup : atRes;
+                b = r.buy ? bp : sp2;
+                r.nm[0] = r.buy ? "Price is at support (near the " + N + " candle low)" : "Price is at resistance (near the " + N + " candle high)";
+                r.dt[0] = "support " + f(sup) + "  resistance " + f(res);
+                r.nm[1] = r.buy ? "Bullish engulfing or hammer candle" : "Bearish engulfing or shooting star candle";
+                r.dt[1] = (r.buy ? (bullEng ? "engulfing" : bullPin ? "hammer" : "no pattern") : (bearEng ? "engulfing" : bearPin ? "shooting star" : "no pattern"));
+                r.sl = r.buy ? Math.min(l[i], l[i - 1]) - p.p4 * atr : Math.max(h[i], h[i - 1]) + p.p4 * atr;
+            } else {
+                // BR: BB Reclaim + Trend Filter (TradingView indicator by T4Dreamer), Bollinger 20 / 1.5
+                ensureBr(k, p.p4, (int) p.p5);
+                int t = k.brT[i], tPrev = k.brT[i - 1];
+                boolean wait = p.p3 >= 0.5;
+                double lo1 = k.lo[i - 1], up1 = k.up[i - 1];
+                boolean readyB = o[i - 1] < lo1 && c[i - 1] < lo1 && l[i - 1] < lo1 && h[i - 1] < lo1;
+                boolean readyS = o[i - 1] > up1 && c[i - 1] > up1 && l[i - 1] > up1 && h[i - 1] > up1;
+                boolean buyRaw = readyB && c[i] > k.lo[i], sellRaw = readyS && c[i] < k.up[i];
+                boolean matchB = buyRaw && t == 1, matchS = sellRaw && t == -1;
+                boolean flipB = false, flipS = false;
+                int prevArmed = st.armed;
+                if (wait) {
+                    flipB = prevArmed == 1 && t == 1 && tPrev != 1;
+                    flipS = prevArmed == -1 && t == -1 && tPrev != -1;
+                    int armNew = (buyRaw && !matchB) ? 1 : (sellRaw && !matchS) ? -1 : 0;
+                    boolean sigB = matchB || flipB, sigS = matchS || flipS;
+                    st.armed = armNew != 0 ? armNew : (sigB || sigS) ? 0 : prevArmed;
+                }
+                r.buy = (matchB || flipB) ? true : (matchS || flipS) ? false : buyRaw ? true : sellRaw ? false : t == 1;
+                a = r.buy ? t == 1 : t == -1;
+                b = r.buy ? (buyRaw || flipB) : (sellRaw || flipS);
+                r.nm[0] = r.buy ? "Trend line is up (green)" : "Trend line is down (red)";
+                r.dt[0] = "trend " + (t == 1 ? "UP" : t == -1 ? "DOWN" : "not known yet") + (wait ? (st.armed != 0 ? "  (signal waiting for the trend)" : "") : "");
+                r.nm[1] = r.buy ? "Candle was fully below the lower band, now closed back above it" : "Candle was fully above the upper band, now closed back below it";
+                r.dt[1] = "close " + f(c[i]) + "  lower " + f(k.lo[i]) + "  upper " + f(k.up[i]);
+                double ext = r.buy ? Math.min(l[i], l[i - 1]) : Math.max(h[i], h[i - 1]);
+                r.sl = r.buy ? ext - 0.5 * atr : ext + 0.5 * atr;
+            }
+            // never a stop closer than 0.3 x ATR
+            double minD = 0.3 * atr;
+            if (Math.abs(c[i] - r.sl) < minD) r.sl = r.buy ? c[i] - minD : c[i] + minD;
         }
         r.ok[0] = a;
         r.ok[1] = b;

@@ -219,7 +219,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void stratSave(String stake, String mult, String lim) {
             sp.edit().putString("stake", String.valueOf(d(stake, 10))).putString("mult", String.valueOf((long) d(mult, 100))).putString("lim", String.valueOf(d(lim, 30))).apply();
         }
-        // update 6, 7 and 8: strategy page (cur = the strategy whose page is open: ea, sk, sb, sn or bb)
+        // update 6, 7, 8 and 12: strategy page (cur = the strategy whose page is open: ea, sk, sb, sn, bb, rs, st, dn, mc, pa or br)
         String curId() {
             String s = sp.getString("cur", "ea");
             return (s.equals("sk") || Ea.isNew(s)) ? s : "ea";
@@ -268,7 +268,7 @@ public class MainActivity extends Activity {
             String c = curId();
             if (Ea.isNew(c)) {
                 Ea.P p = Ea.params(sp, c);
-                return fmt(p.adx) + "," + p.max + "," + fmt(p.p3) + "," + fmt(p.p4) + ",";
+                return fmt(p.adx) + "," + p.max + "," + fmt(p.p3) + "," + fmt(p.p4) + "," + (c.equals(Ea.BR) ? fmt(p.p5) : "");
             }
             if (isSk()) {
                 return sp.getString("sk_as", "0") + "," + sp.getString("sk_ae", "7") + "," + sp.getString("sk_sh", "7") + "," + sp.getString("sk_eh", "11") + "," + sp.getString("sk_buf", "0.25");
@@ -282,15 +282,19 @@ public class MainActivity extends Activity {
             if (Ea.isNew(id)) {
                 Ea.P def = new Ea.P();
                 ed.putString(id + "_adx", String.valueOf(Math.max(0, d(a, 20))));
-                ed.putString(id + "_max", String.valueOf((int) Math.max(1, Math.min(20, d(b, id.equals(Ea.SN) ? 1 : 3)))));
+                ed.putString(id + "_max", String.valueOf((int) Math.max(1, Math.min(20, d(b, (id.equals(Ea.SB) || id.equals(Ea.BB)) ? 3 : 1)))));
                 if (id.equals(Ea.SB)) {
                     ed.putString(id + "_p3", String.valueOf((int) Math.max(0, Math.min(500, d(c, 50)))));
                     ed.putString(id + "_p4", String.valueOf(Math.max(1, d(dd, 1000))));
                 } else if (id.equals(Ea.SN)) {
                     ed.putString(id + "_p3", String.valueOf((int) Math.max(1, Math.min(50, d(c, 5)))));
                     ed.putString(id + "_p4", String.valueOf(Math.max(0.1, d(dd, 2.8))));
-                } else {
+                } else if (id.equals(Ea.BB)) {
                     ed.putString(id + "_p3", String.valueOf((int) Math.max(1, Math.min(20, d(c, 3)))));
+                } else {
+                    ed.putString(id + "_p3", fmt(Ea.cleanP3(id, d(c, Ea.defP3(id)))));
+                    ed.putString(id + "_p4", fmt(Ea.cleanP4(id, d(dd, Ea.defP4(id)))));
+                    if (id.equals(Ea.BR)) ed.putString(id + "_p5", fmt(Ea.cleanP5(d(e, 5))));
                 }
             } else if (isSk()) {
                 ed.putString("sk_as", String.valueOf((int) Math.max(0, Math.min(23, d(a, 0)))));
