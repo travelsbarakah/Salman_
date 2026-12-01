@@ -90,6 +90,7 @@ public class BotService extends Service {
 
     void onDv(String ch, String json) {
         try {
+            if (ch.equals("status") && json.startsWith("trade|up")) { sp.edit().putString("serr", "").putString("err", "").apply(); return; }
             if (ch.equals("err")) {
                 sp.edit().putString("serr", json).apply();
                 if (sentAt > 0) onFail(json);

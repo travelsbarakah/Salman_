@@ -414,7 +414,7 @@ function ref(){
   var mk=!on?'<b class="mut">&#8211;</b>':(f?'<b class="'+(f.ok?'g':'r')+'">'+(f.ok?'&#10004;':'&#10008;')+'</b>':'<b class="mut">&#8226;</b>');
   var sub=!on?'switched off - not needed':(f?f.v:'');
   return '<div class="fl" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="'+(on?'':'opacity:.5')+'">'+mk+esc(f&&on?f.n:nm)+(sub?'<div class="mut" style="margin-left:22px">'+esc(sub)+'</div>':'')+'</div>'+(canTog(i)?'<div class="sw'+(on?' on':'')+'" onclick="togFlag('+i+')"><i></i></div>':'')+'</div>'}).join('');
- $('berr').textContent=Bot.err()||s.serr||'';
+ $('berr').textContent=mine?(Bot.err()||s.serr||''):'';
  var dp=s.dayPnl||0;$('s_day').textContent=r?('Today: '+(dp>=0?'+':'')+dp.toFixed(2)+' $'):'';
  var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
  $('s_trades').innerHTML=a.length?a.map(function(x){
