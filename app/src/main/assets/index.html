@@ -384,9 +384,8 @@ function loadTfCfg(){var c=Bot.tfCfg().split(','),L=SD[cur].lab,nb=SD[cur].nb||4
  $('s_symw').style.display=SD[cur].syms?'block':'none';symChips();
  $('s_x5w').style.display=cur==='sk'?'block':'none';
  $('s_tfl').textContent='Settings for '+SD[cur].name+' ('+tfName(Bot.tf())+')'}
-var SYMS=[['frxXAUUSD','Gold'],['cryBTCUSD','Bitcoin']];
-function symChips(){if(!SD[cur].syms)return;var g=Bot.sym();$('s_syms').innerHTML=SYMS.map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickSym(\''+t[0]+'\')">'+t[1]+'</div>'}).join('')}
-function pickSym(sy){Bot.setSym(sy);symChips();cacheRef();ref()}
+function symChips(){if(!SD[cur].syms)return;var g=Bot.sym();$('s_syms').innerHTML=SYMS.map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickStratSym(\''+t[0]+'\')">'+t[1]+'</div>'}).join('')}
+function pickStratSym(sy){Bot.setSym(sy);symChips();cacheRef();ref()}
 function pickStf(g){Bot.setTf(g);loadTfCfg();tfChips();cacheRef();ref()}
 function pickDays(d){btDays=d;tfChips()}
 function togFlag(i){var on=Bot.flagsOn().charAt(i)==='1';Bot.setFlag(i,!on);ref()}
