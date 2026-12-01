@@ -307,11 +307,24 @@ public class MainActivity extends Activity {
             }
             ed.apply();
         }
-        @JavascriptInterface public void backtest(int days, boolean refresh) { Backtest.start(sp, getFilesDir(), days, refresh); }
-        @JavascriptInterface public void dlAll(int days) { Backtest.downloadAll(sp, getFilesDir(), days); }
-        @JavascriptInterface public String btState() { return Backtest.state(); }
-        @JavascriptInterface public String cacheInfo() { return Backtest.info(getFilesDir(), Ea.sym(sp, curId()), tf()); }
+        // update 11: the Test page
+        @JavascriptInterface public String tStart(String jobs, int days, boolean refresh) { return Tester.start(sp, getFilesDir(), jobs, days, refresh); }
+        @JavascriptInterface public String tState() { return Tester.state(); }
+        @JavascriptInterface public void tCancel() { Tester.cancel(); }
+        @JavascriptInterface public String tList() { return Tester.list(getFilesDir()); }
+        @JavascriptInterface public String tGet(String id) { return Tester.get(getFilesDir(), id); }
+        @JavascriptInterface public void tDel(String id) { Tester.del(getFilesDir(), id); }
+        @JavascriptInterface public void tDelAll() { Tester.delAll(getFilesDir()); }
+        @JavascriptInterface public String cacheInfo(String sid, int tf) { return Backtest.info(getFilesDir(), Ea.sym(sp, sid), tf); }
         @JavascriptInterface public void clearCache() { Backtest.clear(getFilesDir()); }
+        @JavascriptInterface public String symOf(String sid) { return Ea.sym(sp, sid); }
+        // daily loss limit (Settings page); 0 = no limit
+        @JavascriptInterface public String lim() { return sp.getString("lim", "30"); }
+        @JavascriptInterface public void setLim(String v) {
+            double x = d(v, 30);
+            if (x < 0) x = 0;
+            sp.edit().putString("lim", fmt(x)).apply();
+        }
         @JavascriptInterface public String trades() { return sp.getString("trades", "[]"); }
         @JavascriptInterface public void clearTrades() { sp.edit().putString("trades", "[]").apply(); }
 

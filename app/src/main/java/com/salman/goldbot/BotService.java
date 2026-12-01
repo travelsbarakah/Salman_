@@ -235,7 +235,7 @@ public class BotService extends Service {
         if (!type.equals("demo")) why = "No demo account selected (Accounts tab)";
         else if (dv == null || !dv.trdUp) why = "Not connected to the demo account yet";
         else if (openCount() > 0) why = "A trade is already open";
-        else if (dayPnl() <= -lim) why = "Daily loss limit reached";
+        else if (lim > 0 && dayPnl() <= -lim) why = "Daily loss limit reached";
         else if (slUsd > stake) why = "Stop loss $" + f(slUsd) + " is bigger than the stake";
         else if (slUsd < 0.01) why = "Stop loss too small";
         JSONObject o = new JSONObject();
@@ -308,7 +308,7 @@ public class BotService extends Service {
         if (!type.equals("demo")) why = "No demo account selected (Accounts tab)";
         else if (dv == null || !dv.trdUp) why = "Not connected to the demo account yet";
         else if (openOf(sname) >= p.max) why = "Max " + p.max + " trades already open";
-        else if (dayPnl() <= -lim) why = "Daily loss limit reached";
+        else if (lim > 0 && dayPnl() <= -lim) why = "Daily loss limit reached";
         else if (slUsd < 0.01) why = "Stop loss too small";
         JSONObject o = new JSONObject();
         o.put("t", ep);
@@ -483,7 +483,7 @@ public class BotService extends Service {
         double dp = dayPnl();
         String type = sp.getString("acct_type", "");
         boolean conn = dv != null && dv.trdUp;
-        String stage = openN > 0 ? "open" : (dp <= -lim ? "limit" : (fire ? "signal" : "waiting"));
+        String stage = openN > 0 ? "open" : (lim > 0 && dp <= -lim ? "limit" : (fire ? "signal" : "waiting"));
         String note = "";
         if (!type.equals("demo")) note = "Pick the Demo account in the Accounts tab to allow auto trades. Signals only until then.";
         else if (!conn) note = "Connecting to the demo account...";
