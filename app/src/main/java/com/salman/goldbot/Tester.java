@@ -20,7 +20,7 @@ import java.util.*;
 public class Tester {
     static final String OWN = "own", R12 = "r12", TRAIL = "trail", C3 = "c3";
     static final int R_SL = 1, R_TP = 2, R_TRAIL = 3, R_C3 = 4, R_EA = 5, R_SAFE = 6, R_EASTOP = 7;
-    static final int MAX_JOBS = 60, MAX_TRADES_SAVED = 3000, MAX_RECORDS = 200;
+    static final int MAX_JOBS = 120, MAX_TRADES_SAVED = 3000, MAX_RECORDS = 200;
     static final Object LOCK = new Object();
 
     static volatile boolean running = false;
@@ -28,7 +28,9 @@ public class Tester {
     static volatile String label = "", lastErr = "";
     static int seq = 0;
 
-    static class Job { String sid, mode; int tf; }
+    static class Job { String sid, mode, sym = ""; int tf; Ovr ov; JSONObject spec; boolean custom; }
+
+    static String symOf(SharedPreferences sp, Job j) { return j.sym.length() > 0 ? j.sym : Ea.sym(sp, j.sid); }
 
     /** candles of one market and time frame, with the indicators (shared by tests that use the same data) */
     static class Data {
@@ -115,6 +117,23 @@ public class Tester {
                 j.tf = o.getInt("tf");
                 j.mode = o.getString("mode");
                 if (!validSid(j.sid)) continue;
+                j.sym = o.optString("a", "");
+                if (!(Ea.GOLD.equals(j.sym) || Ea.BTC.equals(j.sym) || Ea.ETH.equals(j.sym))) j.sym = "";
+                // update 13: test-only copies of the settings (the saved live settings are never touched)
+                j.ov = new Ovr(sp);
+                j.spec = new JSONObject();
+                JSONArray bx = o.optJSONArray("b");
+                if (bx != null && bx.length() >= 5) {
+                    Cfg.save(j.ov.edit(), j.sid, j.tf, bx.optString(0), bx.optString(1), bx.optString(2), bx.optString(3), bx.optString(4));
+                    j.spec.put("b", bx);
+                    j.custom = true;
+                }
+                String fon = o.optString("fon", "");
+                if (fon.length() > 0 && Ea.isNew(j.sid)) {
+                    j.ov.edit().putString(j.sid + "_fon", fon);
+                    j.spec.put("fon", fon);
+                    j.custom = true;
+                }
                 if (!(j.tf == 60 || j.tf == 300 || j.tf == 900 || j.tf == 1800 || j.tf == 3600)) continue;
                 if ("sk".equals(j.sid) && j.tf != 300 && j.tf != 900) continue;
                 if (!(OWN.equals(j.mode) || R12.equals(j.mode) || TRAIL.equals(j.mode) || C3.equals(j.mode))) continue;
@@ -122,7 +141,7 @@ public class Tester {
                 boolean dup = false;
                 for (int q = 0; q < jobs.size(); q++) {
                     Job z = jobs.get(q);
-                    if (z.sid.equals(j.sid) && z.tf == j.tf && z.mode.equals(j.mode)) dup = true;
+                    if (z.sid.equals(j.sid) && z.tf == j.tf && z.mode.equals(j.mode) && z.sym.equals(j.sym)) dup = true;
                 }
                 if (!dup) jobs.add(j);
             }
@@ -156,7 +175,7 @@ public class Tester {
         // jobs on the same market and time frame follow each other, so the candles are read once
         Collections.sort(jobs, new Comparator<Job>() {
             public int compare(Job a, Job b) {
-                int c = Ea.sym(fsp, a.sid).compareTo(Ea.sym(fsp, b.sid));
+                int c = symOf(fsp, a).compareTo(symOf(fsp, b));
                 if (c != 0) return c;
                 return a.tf < b.tf ? -1 : (a.tf > b.tf ? 1 : 0);
             }
@@ -166,7 +185,7 @@ public class Tester {
         for (int q = 0; q < jobs.size(); q++) {
             Job j = jobs.get(q);
             if (Backtest.cancel) break;
-            String sym = Ea.sym(sp, j.sid);
+            String sym = symOf(sp, j);
             label = "Test " + (q + 1) + " of " + jobs.size() + ": " + sname(j.sid) + " - " + Ea.symName(sym) + " - " + Strat.tfName(j.tf) + " - " + modeName(j.sid, j.mode);
             try {
                 if (data == null || !data.sym.equals(sym) || data.tf != j.tf) {
@@ -175,7 +194,7 @@ public class Tester {
                 }
                 if (Backtest.cancel) break;
                 Backtest.progress = "Testing " + data.n + " candles...";
-                save(dir, run(sp, j, data, days));
+                save(dir, run(j.ov, j, data, days));
             } catch (Throwable e) {
                 if (Backtest.cancel) break;
                 failed++;
@@ -398,6 +417,7 @@ public class Tester {
         s.put("symName", Ea.symName(sym));
         s.put("tf", j.tf);
         s.put("tfName", Strat.tfName(j.tf));
+        s.put("custom", j.custom);
         s.put("mode", j.mode);
         s.put("modeName", modeName(sid, j.mode));
         s.put("asked", days);
@@ -460,6 +480,8 @@ public class Tester {
             set.put("ADX minimum " + fn(adxMin) + ", ATR minimum " + fn(atrMin));
             set.put("Session " + sh + " to " + eh + " UTC");
         }
+        if (j.custom) set.put("Test-only settings were used for this test (the live strategy settings are unchanged)");
+        if (j.spec != null && j.custom) det.put("spec", j.spec);
         det.put("set", set);
         JSONArray off = new JSONArray();
         int nf = neu ? Ea.NF : sk ? Sk.NF : Strat.NF;

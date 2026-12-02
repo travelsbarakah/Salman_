@@ -14,7 +14,7 @@ public class Ea {
     static final String SB = "sb", SN = "sn", BB = "bb";
     // update 12: six more strategies. Their own exit is the stop plus a 1:2 target (held by Deriv)
     static final String RS = "rs", ST = "st", DN = "dn", MC = "mc", PA = "pa", BR = "br";
-    static final String GOLD = "frxXAUUSD", BTC = "cryBTCUSD";
+    static final String GOLD = "frxXAUUSD", BTC = "cryBTCUSD", ETH = "cryETHUSD";   // ETH symbol is a GUESS (update 13)
     static final int NF = 3, ADX = 2, WARM = 60;
     static final double PT = 0.01;          // GUESS: one MT5 point = 0.01 price units on gold and Bitcoin
     static final double CAP = 0.95;         // GUESS: Deriv may refuse a stop equal to the whole stake, so the safety stop is capped just under it
@@ -42,10 +42,18 @@ public class Ea {
         if (!isNew(id)) return GOLD;
         String d = SB.equals(id) ? BTC : GOLD;
         String s = sp.getString(id + "_sym", d);
-        return (s.equals(GOLD) || s.equals(BTC)) ? s : d;
+        return (s.equals(GOLD) || s.equals(BTC) || s.equals(ETH)) ? s : d;
     }
 
-    static String symName(String sym) { return BTC.equals(sym) ? "BTC" : "Gold"; }
+    static String symName(String sym) { return BTC.equals(sym) ? "BTC" : ETH.equals(sym) ? "ETH" : "Gold"; }
+
+    /** live exit choice of a strategy: own, r12, trail or c3 (update 13). Only the three EA strategies have a real "own" exit; for the others own = r12. */
+    static String exMode(SharedPreferences sp, String id) {
+        String m = sp.getString(id + "_ex", "own");
+        if (!(m.equals("own") || m.equals("r12") || m.equals("trail") || m.equals("c3"))) m = "own";
+        if (m.equals("own") && !isEa(id)) m = "r12";
+        return m;
+    }
 
     static int tf(SharedPreferences sp, String id) {
         int g = sp.getInt(id + "_tf", 60);

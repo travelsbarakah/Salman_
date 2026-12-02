@@ -27,7 +27,7 @@ public class BotService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel("run", "Bot running", NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(new NotificationChannel("sig", "Signals", NotificationManager.IMPORTANCE_HIGH));
-        Notification n = new Notification.Builder(this, "run").setContentTitle("Gold Bot running").setContentText("Strategy on: " + liveLabel()).setSmallIcon(android.R.drawable.ic_menu_compass).build();
+        Notification n = new Notification.Builder(this, "run").setContentTitle("Gold Bot running").setContentText("Strategies on: " + liveLabel()).setSmallIcon(android.R.drawable.ic_menu_compass).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
         if (wl == null) {
@@ -39,13 +39,16 @@ public class BotService extends Service {
             th = new Thread(new Runnable() {
                 public void run() {
                     while (BotService.this.run) {
-                        try {
-                            startDv();
-                            check();
-                        } catch (Exception e) {
-                            sp.edit().putString("err", String.valueOf(e)).apply();
+                        try { startDv(); } catch (Exception e) { sp.edit().putString("err", String.valueOf(e)).apply(); }
+                        if (sentAt > 0 && System.currentTimeMillis() - sentAt > 30000) onFail("No answer from Deriv");
+                        ArrayList<String> ls = liveList(sp);
+                        // update 13: every strategy that is switched on runs alone, one after the other
+                        for (int q = 0; q < ls.size() && BotService.this.run; q++) {
+                            String id = ls.get(q);
+                            try { checkOne(id); }
+                            catch (Exception e) { sp.edit().putString("err_" + id, String.valueOf(e)).apply(); }
                         }
-                        try { Thread.sleep(liveTf() <= 300 ? 20000 : 60000); } catch (Exception e) { }
+                        try { Thread.sleep(ls.isEmpty() ? 5000 : (fastest(ls) <= 300 ? 20000 : 60000)); } catch (Exception e) { }
                     }
                 }
             });
@@ -129,7 +132,7 @@ public class BotService extends Service {
             JSONArray old = trades();
             JSONArray nw = new JSONArray();
             nw.put(o);
-            for (int i = 0; i < old.length() && i < 99; i++) nw.put(old.opt(i));
+            for (int i = 0; i < old.length() && i < 399; i++) nw.put(old.opt(i));
             saveTrades(nw);
         }
     }
@@ -188,29 +191,19 @@ public class BotService extends Service {
         }
     }
 
-    int openCount() {
-        int k = 0;
+    /** shared daily result of ALL strategies together: closed trades since midnight India time plus what the open trades show now */
+    double dayPnl() {
+        double sum = 0;
+        long now = System.currentTimeMillis() / 1000L;
+        long start = ((now + 19800L) / 86400L) * 86400L - 19800L;
         synchronized (LOCK) {
             JSONArray a = trades();
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.optJSONObject(i);
                 if (o == null) continue;
-                String s = o.optString("state");
-                if (s.equals("sent") || s.equals("open")) k++;
-            }
-        }
-        return k;
-    }
-
-    double dayPnl() {
-        double sum = 0;
-        long start = (System.currentTimeMillis() / 86400000L) * 86400L;
-        synchronized (LOCK) {
-            JSONArray a = trades();
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o == null || !"closed".equals(o.optString("state"))) continue;
-                if (o.optLong("closeT", 0) >= start) sum += o.optDouble("profit", 0);
+                String st = o.optString("state");
+                if ("closed".equals(st)) { if (o.optLong("closeT", 0) >= start) sum += o.optDouble("profit", 0); }
+                else if ("open".equals(st)) sum += o.optDouble("profit", 0);
             }
         }
         return sum;
@@ -222,65 +215,41 @@ public class BotService extends Service {
 
     static String f(double v) { return String.format(Locale.US, "%.2f", v); }
 
-    // ------------------------------------------------------------ place the trade (demo only)
+    // ------------------------------------------------------------ which strategies are on (update 13)
 
-    void execute(String sname, String side, double entry, double slP, double tpP, long ep) throws Exception {
-        double stake = dd(sp.getString("stake", "10"), 10);
-        double mult = dd(sp.getString("mult", "100"), 100);
-        double lim = dd(sp.getString("lim", "30"), 30);
-        double slUsd = Math.round(stake * mult * Math.abs(entry - slP) / entry * 100.0) / 100.0;
-        double tpUsd = Math.round(slUsd * 2.0 * 100.0) / 100.0;
-        String type = sp.getString("acct_type", "");
-        String why = "";
-        if (!type.equals("demo")) why = "No demo account selected (Accounts tab)";
-        else if (dv == null || !dv.trdUp) why = "Not connected to the demo account yet";
-        else if (openCount() > 0) why = "A trade is already open";
-        else if (lim > 0 && dayPnl() <= -lim) why = "Daily loss limit reached";
-        else if (slUsd > stake) why = "Stop loss $" + f(slUsd) + " is bigger than the stake";
-        else if (slUsd < 0.01) why = "Stop loss too small";
-        JSONObject o = new JSONObject();
-        o.put("t", ep);
-        o.put("s", sname);
-        o.put("side", side);
-        o.put("entry", entry);
-        o.put("sl", slP);
-        o.put("tp", tpP);
-        o.put("slUsd", slUsd);
-        o.put("tpUsd", tpUsd);
-        if (!why.isEmpty()) {
-            o.put("state", "skipped");
-            o.put("note", why);
-            addTrade(o);
-            return;
+    static boolean validId(String s) { return "ea".equals(s) || "sk".equals(s) || Ea.isNew(s); }
+
+    static ArrayList<String> liveList(SharedPreferences sp) {
+        ArrayList<String> r = new ArrayList<String>();
+        String s = sp.getString("lives", null);
+        if (s == null) {
+            if (sp.getBoolean("run", false)) { String l = sp.getString("live", "ea"); r.add(validId(l) ? l : "ea"); }
+            return r;
         }
-        o.put("state", "sent");
-        addTrade(o);
-        sentAt = System.currentTimeMillis();
-        dv.order(side, SYM, stake, mult, slUsd, tpUsd);
+        String[] p = s.split(",");
+        for (int i = 0; i < p.length; i++) { String x = p[i].trim(); if (validId(x) && !r.contains(x)) r.add(x); }
+        return r;
     }
 
-    // ------------------------------------------------------------ strategies (maths in Strat.java and Sk.java)
-
-    boolean liveSk() { return sp.getString("live", "ea").equals("sk"); }
-
-    String liveId() {
-        String s = sp.getString("live", "ea");
-        return (s.equals("sk") || Ea.isNew(s)) ? s : "ea";
-    }
-
-    int liveTf() {
-        String id = liveId();
+    int tfOf(String id) {
         if (Ea.isNew(id)) return Ea.tf(sp, id);
-        return liveSk() ? Sk.tf(sp) : sp.getInt("tf", 900);
+        return id.equals("sk") ? Sk.tf(sp) : sp.getInt("tf", 900);
     }
+
+    int fastest(ArrayList<String> ls) {
+        int m = 99999;
+        for (int i = 0; i < ls.size(); i++) m = Math.min(m, tfOf(ls.get(i)));
+        return m;
+    }
+
+    String nameOf(String id) { return Ea.isNew(id) ? Ea.name(id) : id.equals("sk") ? "SK" : "EMA + ADX"; }
 
     String liveLabel() {
-        String id = liveId();
-        if (Ea.isNew(id)) return Ea.name(id) + " " + Ea.symName(Ea.sym(sp, id)) + " " + Strat.tfName(Ea.tf(sp, id));
-        return id.equals("sk") ? "SK gold " + Strat.tfName(Sk.tf(sp)) : "EMA + ADX gold " + Strat.tfName(sp.getInt("tf", 900));
+        ArrayList<String> ls = liveList(sp);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < ls.size(); i++) { if (i > 0) b.append(", "); b.append(nameOf(ls.get(i))); }
+        return b.length() == 0 ? "none" : b.toString();
     }
-
-    // ------------------------------------------------------------ update 8: the three EA strategies
 
     int openOf(String sname) {
         int k = 0;
@@ -296,31 +265,52 @@ public class BotService extends Service {
         return k;
     }
 
-    void execNew(String id, String side, double entry, double vsl, long ep) throws Exception {
+    static double r2(double v) { return Math.round(v * 100.0) / 100.0; }
+
+    // ------------------------------------------------------------ place the trade (demo only)
+
+    void place(String id, String side, double entry, double slP, long ep) throws Exception {
         double stake = dd(sp.getString("stake", "10"), 10);
         double mult = dd(sp.getString("mult", "100"), 100);
         double lim = dd(sp.getString("lim", "30"), 30);
-        Ea.P p = Ea.params(sp, id);
-        String sym = Ea.sym(sp, id), sname = Ea.name(id);
-        double slUsd = Ea.safeUsd(id, stake, mult, entry, vsl);
-        double tpUsd = Ea.isEa(id) ? 0 : Math.round(slUsd * 2.0 * 100.0) / 100.0;   // update 12 strategies: stop and 1:2 target, both held by Deriv
+        boolean neu = Ea.isNew(id), ea3 = Ea.isEa(id);
+        String mode = Ea.exMode(sp, id);
+        boolean ownEa = ea3 && mode.equals("own");
+        String sname = nameOf(id), sym = Ea.sym(sp, id);
+        int maxOpen = neu ? Ea.params(sp, id).max : 1;
+        boolean buy = side.equals("BUY");
+        double raw = r2(stake * mult * Math.abs(entry - slP) / entry);
+        double slUsd = neu ? (ownEa ? Ea.safeUsd(id, stake, mult, entry, slP) : Math.min(r2(stake * Ea.CAP), raw)) : raw;
+        double tpUsd = (!ownEa && mode.equals("r12")) ? r2(slUsd * 2.0) : 0;
+        double dist = slUsd / (stake * mult) * entry;                 // price distance of the stop Deriv holds
+        double derivPx = buy ? entry - dist : entry + dist;
+        double tpPx = tpUsd > 0 ? (buy ? entry + 2 * dist : entry - 2 * dist) : 0;
+        double vsl = ownEa ? slP : derivPx;
         String type = sp.getString("acct_type", "");
         String why = "";
         if (!type.equals("demo")) why = "No demo account selected (Accounts tab)";
         else if (dv == null || !dv.trdUp) why = "Not connected to the demo account yet";
-        else if (openOf(sname) >= p.max) why = "Max " + p.max + " trades already open";
-        else if (lim > 0 && dayPnl() <= -lim) why = "Daily loss limit reached";
+        else if (openOf(sname) >= maxOpen) why = maxOpen == 1 ? "A trade is already open" : "Max " + maxOpen + " trades already open";
+        else if (lim > 0 && dayPnl() <= -lim) why = "Daily loss limit reached (all strategies together)";
+        else if (!neu && slUsd > stake) why = "Stop loss $" + f(slUsd) + " is bigger than the stake";
         else if (slUsd < 0.01) why = "Stop loss too small";
         JSONObject o = new JSONObject();
         o.put("t", ep);
         o.put("s", sname);
-        o.put("ea", id);
+        o.put("sid", id);
+        if (neu) o.put("ea", id);
+        o.put("sym", sym);
         o.put("side", side);
         o.put("entry", entry);
         o.put("sl", vsl);
         o.put("vsl", vsl);
+        o.put("slP", derivPx);
+        o.put("tp", tpPx);
         o.put("slUsd", slUsd);
         o.put("tpUsd", tpUsd);
+        o.put("ex", mode);
+        o.put("stake", stake);
+        o.put("mult", mult);
         o.put("cnt", 0);
         o.put("streak", 0);
         o.put("lastEp", ep);
@@ -331,9 +321,13 @@ public class BotService extends Service {
             return;
         }
         o.put("state", "sent");
+        o.put("openT", System.currentTimeMillis() / 1000L);
         addTrade(o);
         sentAt = System.currentTimeMillis();
         dv.order(side, sym, stake, mult, slUsd, tpUsd);
+        // one order at a time: wait for Deriv's answer so two strategies never mix up their contracts
+        long w = System.currentTimeMillis();
+        while (sentAt > 0 && System.currentTimeMillis() - w < 12000) { try { Thread.sleep(150); } catch (Exception e) { break; } }
     }
 
     /** open trades of this strategy: run the EA exit rules on every candle that closed since, and on the live price */
@@ -347,7 +341,7 @@ public class BotService extends Service {
             boolean ch = false;
             for (int q = 0; q < a.length(); q++) {
                 JSONObject o = a.optJSONObject(q);
-                if (o == null || !id.equals(o.optString("ea")) || !"open".equals(o.optString("state"))) continue;
+                if (o == null || !id.equals(o.optString("ea")) || !"open".equals(o.optString("state")) || !"own".equals(o.optString("ex", "own"))) continue;
                 long cid = o.optLong("id", 0);
                 if (cid == 0 || o.optBoolean("closing", false)) continue;
                 Ea.Tr t = new Ea.Tr();
@@ -381,11 +375,67 @@ public class BotService extends Service {
         }
     }
 
-    void check() throws Exception {
-        if (sentAt > 0 && System.currentTimeMillis() - sentAt > 30000) onFail("No answer from Deriv");
-        final int tf = liveTf();
-        final boolean sk = liveSk();
-        final String lid = liveId();
+    /** update 13: trailing stop and 3 candle exit for open trades of ANY strategy (the app closes the trade at market) */
+    void manageGen(String id, double[] o, double[] h, double[] l, double[] c, long[] ea, int L, double curPx) {
+        if (dv == null || !dv.trdUp) return;
+        double stake = dd(sp.getString("stake", "10"), 10);
+        double mult = dd(sp.getString("mult", "100"), 100);
+        synchronized (LOCK) {
+            JSONArray a = trades();
+            boolean ch = false;
+            for (int q = 0; q < a.length(); q++) {
+                JSONObject r = a.optJSONObject(q);
+                if (r == null || !"open".equals(r.optString("state")) || !id.equals(r.optString("sid"))) continue;
+                String mode = r.optString("ex", "own");
+                boolean trail = mode.equals("trail"), c3 = mode.equals("c3");
+                if (!trail && !c3) continue;
+                long cid = r.optLong("id", 0);
+                if (cid == 0 || r.optBoolean("closing", false)) continue;
+                Ea.Tr t = new Ea.Tr();
+                t.buy = "BUY".equals(r.optString("side"));
+                t.entry = r.optDouble("entry", 0);
+                t.sl = r.optDouble("vsl", 0);
+                t.streak = r.optInt("streak", 0);
+                long last = r.optLong("lastEp", 0);
+                double ex = Double.NaN;
+                for (int j = 0; j <= L && Double.isNaN(ex); j++) {
+                    if (ea[j] <= last) continue;
+                    if (trail) {
+                        boolean slHit = t.buy ? l[j] <= t.sl : h[j] >= t.sl;
+                        if (slHit) ex = t.sl;
+                        else if (j >= 2) {
+                            double nl = t.buy ? Math.min(l[j], Math.min(l[j - 1], l[j - 2])) : Math.max(h[j], Math.max(h[j - 1], h[j - 2]));
+                            if (t.buy ? nl > t.sl : nl < t.sl) t.sl = nl;
+                        }
+                    } else {
+                        boolean same = t.buy ? c[j] > o[j] : c[j] < o[j];
+                        t.streak = same ? t.streak + 1 : 0;
+                        if (t.streak >= 3) {
+                            if (Ea.plAt(t, c[j], stake, mult) > 0) ex = c[j]; else t.streak = 0;
+                        }
+                    }
+                    last = ea[j];
+                }
+                if (Double.isNaN(ex) && trail && (t.buy ? curPx <= t.sl : curPx >= t.sl)) ex = curPx;
+                try {
+                    r.put("vsl", t.sl);
+                    r.put("streak", t.streak);
+                    r.put("lastEp", last);
+                    if (!Double.isNaN(ex)) {
+                        r.put("closing", true);
+                        r.put("note", trail ? "Closed by the trailing stop" : "Closed after 3 candles in a row");
+                    }
+                } catch (Exception e) { }
+                ch = true;
+                if (!Double.isNaN(ex)) dv.close(cid);
+            }
+            if (ch) saveTrades(a);
+        }
+    }
+
+    void checkOne(final String lid) throws Exception {
+        final int tf = tfOf(lid);
+        final boolean sk = lid.equals("sk");
         final boolean neu = Ea.isNew(lid);
         final String sym = Ea.sym(sp, lid);
         final CountDownLatch lt = new CountDownLatch(1);
@@ -400,12 +450,12 @@ public class BotService extends Service {
         });
         lt.await(20, TimeUnit.SECONDS);
         ws.close(1000, null);
-        if (res[0] == null || res[0].startsWith("ERR")) { sp.edit().putString("err", String.valueOf(res[0])).apply(); return; }
+        if (res[0] == null || res[0].startsWith("ERR")) { sp.edit().putString("err_" + lid, String.valueOf(res[0])).apply(); return; }
         JSONObject j = new JSONObject(res[0]);
-        if (!j.has("candles")) { sp.edit().putString("err", res[0]).apply(); return; }
+        if (!j.has("candles")) { sp.edit().putString("err_" + lid, res[0]).apply(); return; }
         JSONArray a = j.getJSONArray("candles");
         int n = a.length() - 1;   // the last candle is still forming: leave it out
-        if (n < 60) { sp.edit().putString("err", "Too few candles: " + n).apply(); return; }
+        if (n < 60) { sp.edit().putString("err_" + lid, "Too few candles: " + n).apply(); return; }
         double[] o = new double[n], h = new double[n], l = new double[n], c = new double[n];
         long[] ea = new long[n];
         for (int i = 0; i < n; i++) {
@@ -439,7 +489,7 @@ public class BotService extends Service {
             if (fire && sp.getLong(lid + "_last", 0) == ep) fire = false;
             if (fire) sp.edit().putLong(lid + "_last", ep).apply();
             info = Ea.symName(sym) + " " + f(c[L]) + "  |  ADX " + f(x.ax[L]) + "  |  open " + openOf(sname) + " of " + ep8.max;
-            if (Ea.isEa(lid)) manageOpen(lid, k, ea, L, curPx);   // the six newer strategies leave stop and target to Deriv
+            if (Ea.isEa(lid)) manageOpen(lid, k, ea, L, curPx);   // the EA exit rules (only for trades whose exit is "own")
         } else if (sk) {
             sname = "SK";
             boolean[] en = Strat.parseOn(sp.getString("sk_fon", ""));
@@ -471,16 +521,17 @@ public class BotService extends Service {
             info = "Gold " + f(c[L]) + "  |  Trend " + (r.bull ? "UP" : r.bear ? "DOWN" : "SIDE") + "  |  ADX " + f(x.ax[L]);
             if (fire) sp.edit().putLong("lastT", ep).apply();
         }
+        manageGen(lid, o, h, l, c, ea, L, curPx);
         String side = buy ? "BUY" : "SELL";
         if (fire) {
             String msg = side + " @ " + f(entry) + "  SL " + f(sl) + ((neu && Ea.isEa(lid)) ? "" : "  TP " + f(tp)) + "  (" + Strat.tfName(tf) + ")";
             Notification nn = new Notification.Builder(this, "sig").setContentTitle((neu ? Ea.symName(sym).toUpperCase() : "GOLD") + " " + side + " - " + sname).setContentText(msg).setSmallIcon(android.R.drawable.ic_menu_compass).setAutoCancel(true).build();
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify((int) (ep % 100000), nn);
-            if (neu) execNew(lid, side, entry, sl, ep); else execute(sname, side, entry, sl, tp, ep);
+            place(lid, side, entry, sl, ep);
         }
 
         double lim = dd(sp.getString("lim", "30"), 30);
-        int openN = openCount();
+        int openN = openOf(sname);
         double dp = dayPnl();
         String type = sp.getString("acct_type", "");
         boolean conn = dv != null && dv.trdUp;
@@ -493,6 +544,6 @@ public class BotService extends Service {
         stt.put("flags", fl); stt.put("stage", stage); stt.put("dir", side); stt.put("tf", tf); stt.put("live", lid); stt.put("info", info);
         stt.put("dayPnl", dp); stt.put("openN", openN); stt.put("conn", conn); stt.put("note", note);
         stt.put("serr", sp.getString("serr", ""));
-        sp.edit().putString("state", stt.toString()).putString("err", "").apply();
+        sp.edit().putString("st_" + lid, stt.toString()).putString("state", stt.toString()).putString("err_" + lid, "").apply();
     }
 }
