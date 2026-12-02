@@ -25,7 +25,7 @@ public class Cfg {
     static void save(SharedPreferences.Editor ed, String id, int tf, String a, String b, String c, String dd, String e) {
         if (Ea.isNew(id)) {
             ed.putString(id + "_adx", String.valueOf(Math.max(0, d(a, 20))));
-            ed.putString(id + "_max", String.valueOf((int) Math.max(1, Math.min(20, d(b, (id.equals(Ea.SB) || id.equals(Ea.BB)) ? 3 : 1)))));
+            ed.putString(id + "_max", String.valueOf((int) Math.max(0, Math.min(20, d(b, 0)))));
             if (id.equals(Ea.SB)) {
                 ed.putString(id + "_p3", String.valueOf((int) Math.max(0, Math.min(500, d(c, 50)))));
                 ed.putString(id + "_p4", String.valueOf(Math.max(1, d(dd, 1000))));

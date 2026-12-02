@@ -248,7 +248,7 @@ public class Tester {
         int kas = Sk.hour(sp, "sk_as", 0), kae = Sk.hour(sp, "sk_ae", 7), ksh = Sk.hour(sp, "sk_sh", 7), keh = Sk.hour(sp, "sk_eh", 11);
         double kbuf = Sk.num(sp, "sk_buf", 0.25);
         Ea.P p = neu ? Ea.params(sp, sid) : null;
-        int maxOpen = neu ? p.max : 1;
+        int maxOpen = (neu && p.max > 0) ? p.max : Integer.MAX_VALUE;   // 0 = no limit
 
         int n = d.n;
         long[] ep = d.ep;

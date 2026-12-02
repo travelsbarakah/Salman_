@@ -277,7 +277,7 @@ public class BotService extends Service {
         String mode = Ea.exMode(sp, id);
         boolean ownEa = ea3 && mode.equals("own");
         String sname = nameOf(id), sym = Ea.sym(sp, id);
-        int maxOpen = neu ? Ea.params(sp, id).max : 1;
+        int maxOpen = neu ? Ea.params(sp, id).max : 0;   // 0 = no limit
         boolean buy = side.equals("BUY");
         double raw = r2(stake * mult * Math.abs(entry - slP) / entry);
         double slUsd = neu ? (ownEa ? Ea.safeUsd(id, stake, mult, entry, slP) : Math.min(r2(stake * Ea.CAP), raw)) : raw;
@@ -290,7 +290,7 @@ public class BotService extends Service {
         String why = "";
         if (!type.equals("demo")) why = "No demo account selected (Accounts tab)";
         else if (dv == null || !dv.trdUp) why = "Not connected to the demo account yet";
-        else if (openOf(sname) >= maxOpen) why = maxOpen == 1 ? "A trade is already open" : "Max " + maxOpen + " trades already open";
+        else if (maxOpen > 0 && openOf(sname) >= maxOpen) why = maxOpen == 1 ? "A trade is already open" : "Max " + maxOpen + " trades already open";
         else if (lim > 0 && dayPnl() <= -lim) why = "Daily loss limit reached (all strategies together)";
         else if (!neu && slUsd > stake) why = "Stop loss $" + f(slUsd) + " is bigger than the stake";
         else if (slUsd < 0.01) why = "Stop loss too small";
@@ -488,7 +488,7 @@ public class BotService extends Service {
             fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = Ea.isEa(lid) ? 0 : r.entry + 2 * (r.entry - r.sl);
             if (fire && sp.getLong(lid + "_last", 0) == ep) fire = false;
             if (fire) sp.edit().putLong(lid + "_last", ep).apply();
-            info = Ea.symName(sym) + " " + f(c[L]) + "  |  ADX " + f(x.ax[L]) + "  |  open " + openOf(sname) + " of " + ep8.max;
+            info = Ea.symName(sym) + " " + f(c[L]) + "  |  ADX " + f(x.ax[L]) + "  |  open " + openOf(sname) + (ep8.max > 0 ? " of " + ep8.max : " (no limit)");
             if (Ea.isEa(lid)) manageOpen(lid, k, ea, L, curPx);   // the EA exit rules (only for trades whose exit is "own")
         } else if (sk) {
             sname = "SK";

@@ -75,7 +75,7 @@ public class Ea {
     static P params(SharedPreferences sp, String id) {
         P p = new P();
         p.adx = num(sp, id + "_adx", 20);
-        p.max = (int) Math.max(1, Math.min(20, num(sp, id + "_max", (SB.equals(id) || BB.equals(id)) ? 3 : 1)));
+        p.max = (int) Math.max(0, Math.min(20, num(sp, id + "_max", 0)));   // 0 = no limit (update 14)
         if (isStd(id)) { p.p3 = cleanP3(id, num(sp, id + "_p3", defP3(id))); p.p4 = cleanP4(id, num(sp, id + "_p4", defP4(id))); p.p5 = cleanP5(num(sp, id + "_p5", 5)); }
         else if (SB.equals(id)) { p.p3 = num(sp, id + "_p3", 50); p.p4 = num(sp, id + "_p4", 1000); }
         else if (SN.equals(id)) { p.p3 = Math.max(1, num(sp, id + "_p3", 5)); p.p4 = Math.max(0.1, num(sp, id + "_p4", 2.8)); }

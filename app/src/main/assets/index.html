@@ -248,7 +248,16 @@ function symName(s){for(var i=0;i<SYMS.length;i++)if(SYMS[i][0]===s)return SYMS[
 function toast(m,bad){var t=$('toast');t.textContent=m;t.style.background=bad?'#8e1b1b':'#1f6f33';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(function(){t.style.display='none'},4500)}
 function ask(msg,label,cb){$('mmsg').textContent=msg;$('mok').textContent=label;$('modal').style.display='flex';$('mok').onclick=function(){$('modal').style.display='none';cb()};$('mno').onclick=function(){$('modal').style.display='none'}}
 
-function tab(n){page=n;['trade','acc','hist','test','bot','set'].forEach(function(x){$('p_'+x).style.display=x===n?'block':'none';$('n_'+x).className=x===n?'on':''});if(n==='trade')setTimeout(draw,50);if(n==='bot')ref();if(n==='hist'&&acct)Bot.history();if(n==='test')testOpen();if(n==='set')$('s_dlim').value=Bot.lim()}
+var navH=[];
+function goBack(){
+ if($('tw').style.display==='block'){twClose();return true}
+ if($('modal').style.display==='flex'){$('modal').style.display='none';return true}
+ if($('modal2').style.display==='flex'){$('modal2').style.display='none';return true}
+ if(page==='bot'&&sview==='det'){backStrat();return true}
+ if(page==='test'&&tview==='det'){tBack();return true}
+ if(navH.length){var p=navH.pop();tab(p);navH.pop();return true}
+ return false}
+function tab(n){if(n!==page){navH.push(page);if(navH.length>20)navH.shift()}page=n;['trade','acc','hist','test','bot','set'].forEach(function(x){$('p_'+x).style.display=x===n?'block':'none';$('n_'+x).className=x===n?'on':''});if(n==='trade')setTimeout(draw,50);if(n==='bot')ref();if(n==='hist'&&acct)Bot.history();if(n==='test')testOpen();if(n==='set')$('s_dlim').value=Bot.lim()}
 
 function chips(){
  $('syms').innerHTML=SYMS.map(function(s){return '<div class="chip'+(s[0]===sym?' on':'')+'" onclick="pickSym(\''+s[0]+'\')">'+s[1]+'</div>'}).join('');
@@ -417,39 +426,39 @@ var SD={
  sb:{name:'Strict_1_Min_BTC',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: Deriv safety stop capped under the stake; the app trails a tight stop behind price (EA way). Exit: 3 same-colour candles in a row while in profit. No fixed take profit.',
   desc:'Bollinger Bands (20, 1.5). A candle fully outside the band arms a set-up. A later candle that closes beyond that candle\'s high (buy) or low (sell) enters. Up to the max trades at once.',
   fl:['Set-up armed (candle fully outside the band)','Candle closed beyond the reference candle','ADX above minimum'],
-  lab:['ADX minimum','Max trades at once','Set-up valid for (candles, 0 = no limit)','Stop distance (points, 1 point = 0.01)','']},
+  lab:['ADX minimum','Max trades at once (0 = no limit)','Set-up valid for (candles, 0 = no limit)','Stop distance (points, 1 point = 0.01)','']},
  sn:{name:'Sniper',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: candle based and trailing (EA way), with the Deriv safety stop capped under the stake. Exit: profit-match count of 3, or 3 same-colour candles in a row. No fixed take profit.',
   desc:'SwingOffsetEA. Finds confirmed swing highs and lows, then enters when price pushes past the swing by leg size divided by the offset divisor (above the high = SELL, below the low = BUY).',
   fl:['Swing high and swing low known','Price touched the trigger','ADX above minimum'],
-  lab:['ADX minimum','Max open trades','Swing size (candles each side)','Offset divisor','']},
+  lab:['ADX minimum','Max open trades (0 = no limit)','Swing size (candles each side)','Offset divisor','']},
  bb:{name:'BB_BuySell_EA_v2',tfs:[60,300,900],syms:1,tg:[2],nb:3,rule:'Stop: the app closes the trade when a candle CLOSES beyond the trigger candle low/high; Deriv only holds a safety stop capped under the stake. Exit: same-colour candles, only when in profit. No fixed take profit.',
   desc:'Bollinger Bands (20, 1.5) reclaim. After a candle fully outside the band, a candle that closes back inside enters (below the lower band = BUY, above the upper band = SELL). Several trades at once.',
   fl:['A candle was fully outside the band','Last candle closed back inside the band','ADX above minimum'],
-  lab:['ADX minimum','Max trades at once','Same-colour candles for the profit exit','','']},
+  lab:['ADX minimum','Max trades at once (0 = no limit)','Same-colour candles for the profit exit','','']},
  rs:{name:'RSI Pullback (EMA200)',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: behind the last 5 candles plus a buffer of ATR. Take profit: 1:2 (stop and target are both held by Deriv; the stop is capped under the stake).',
   desc:'RSI(14) pullback with a trend filter. In an uptrend (price above EMA200) a BUY comes when RSI dips below the level and crosses back up through it. In a downtrend (price below EMA200) a SELL comes when RSI rises above 100 minus the level and crosses back down.',
   fl:['Price on the right side of EMA200','RSI crossed back through the level','ADX above minimum'],
-  lab:['ADX minimum','Max trades at once','RSI oversold level (sell uses 100 minus it)','Stop buffer (x ATR)','']},
+  lab:['ADX minimum','Max trades at once (0 = no limit)','RSI oversold level (sell uses 100 minus it)','Stop buffer (x ATR)','']},
  st:{name:'Supertrend',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: the Supertrend line (at least 0.3 x ATR away). Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
   desc:'Supertrend (ATR based). A BUY comes when the line turns up while price is above EMA200, a SELL when it turns down while price is below EMA200.',
   fl:['Price on the right side of EMA200','Supertrend just turned','ADX above minimum'],
-  lab:['ADX minimum','Max trades at once','Supertrend ATR period','Supertrend factor','']},
+  lab:['ADX minimum','Max trades at once (0 = no limit)','Supertrend ATR period','Supertrend factor','']},
  dn:{name:'Donchian Breakout',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: a multiple of ATR from the entry. Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
   desc:'Donchian channel breakout (turtle style). A BUY comes when a candle closes above the highest high of the last N candles while price is above EMA200; a SELL when it closes below the lowest low while price is below EMA200.',
   fl:['Price on the right side of EMA200','Closed beyond the channel','ADX above minimum'],
-  lab:['ADX minimum','Max trades at once','Channel length (candles)','Stop distance (x ATR)','']},
+  lab:['ADX minimum','Max trades at once (0 = no limit)','Channel length (candles)','Stop distance (x ATR)','']},
  mc:{name:'MACD Cross (EMA200)',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: behind the last candles plus a buffer of ATR. Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
   desc:'MACD (12, 26, 9) crossing its signal line in the direction of the EMA200 trend. This one gives many false signals on M1: try M5 or M15.',
   fl:['Price on the right side of EMA200','MACD crossed its signal line','ADX above minimum'],
-  lab:['ADX minimum','Max trades at once','Stop: look back (candles)','Stop buffer (x ATR)','']},
+  lab:['ADX minimum','Max trades at once (0 = no limit)','Stop: look back (candles)','Stop buffer (x ATR)','']},
  pa:{name:'Engulfing / Pin Bar S-R',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: beyond the signal candle (and the one before) plus a buffer of ATR. Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
   desc:'Price action. A bullish engulfing or hammer candle at support (near the lowest low of the last N candles) is a BUY; a bearish engulfing or shooting star candle at resistance (near the highest high) is a SELL.',
   fl:['Price at support or resistance','Engulfing or pin bar candle','ADX above minimum'],
-  lab:['ADX minimum','Max trades at once','Support / resistance look back (candles)','Stop buffer (x ATR)','']},
+  lab:['ADX minimum','Max trades at once (0 = no limit)','Support / resistance look back (candles)','Stop buffer (x ATR)','']},
  br:{name:'BB Reclaim + Trend',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: beyond the last two candles plus 0.5 x ATR. Take profit: 1:2. Stop and target are held by Deriv; the stop is capped under the stake.',
   desc:'Your TradingView indicator BB Reclaim + Trend Filter (T4Dreamer). A candle fully outside the Bollinger Bands (20, 1.5), then a candle that closes back inside, with the trend line agreeing (green = buy only, red = sell only). The trend line is an ALMA of the closes on a slower time frame. If the signal comes against the trend and you set Wait to 1, it waits for the trend to flip.',
   fl:['Trend line agrees with the trade','Reclaim of the Bollinger Band','ADX above minimum'],
-  lab:['ADX minimum','Max trades at once','Wait for the trend to flip after the signal (0 = no, 1 = yes)','Trend bandwidth (1 to 20, indicator default 8)','Trend time frame in minutes (5, 15, 30 or 60)']},
+  lab:['ADX minimum','Max trades at once (0 = no limit)','Wait for the trend to flip after the signal (0 = no, 1 = yes)','Trend bandwidth (1 to 20, indicator default 8)','Trend time frame in minutes (5, 15, 30 or 60)']},
  sk:{name:'SK',tfs:[300,900],desc:'London open range sweep: when price pokes past the Asian range and closes back inside, trade back into the range (sweep above = SELL, sweep below = BUY). Stop beyond the sweep, target 1:2, one trade a day.',
   fl:['Inside the trade window','Asian range found','Price swept past the range','Candle closed back inside the range','Only one trade per day'],
   lab:['Asian range start (UTC hour)','Asian range end (UTC hour)','Trade window start (UTC hour)','Trade window end (UTC hour)','Stop buffer (x ATR)']}

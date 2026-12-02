@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.Manifest;
@@ -64,7 +65,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        moveTaskToBack(true);
+        // update 14: Back goes to the previous page of the app; only when there is none does the app move to the background
+        w.evaluateJavascript("window.goBack?String(goBack()):'false'", new ValueCallback<String>() {
+            public void onReceiveValue(String v) { if (v == null || !v.contains("true")) moveTaskToBack(true); }
+        });
     }
 
     void startSvc() {
