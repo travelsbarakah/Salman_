@@ -257,13 +257,15 @@ public class MainActivity extends Activity {
         // candles for the trade window (answer comes to the page as event "tc")
         @JavascriptInterface public void tcandles(String symbol, int tf, int count) {
             if (!(Ea.GOLD.equals(symbol) || Ea.BTC.equals(symbol) || Ea.ETH.equals(symbol))) return;
-            final String msg = "{\"ticks_history\":\"" + symbol + "\",\"adjust_start_time\":1,\"count\":" + Math.max(20, Math.min(1000, count)) + ",\"end\":\"latest\",\"granularity\":" + tf + ",\"style\":\"candles\"}";
+            final String msg = "{\"ticks_history\":\"" + symbol + "\",\"adjust_start_time\":1,\"count\":" + Math.max(20, Math.min(3000, count)) + ",\"end\":\"latest\",\"granularity\":" + tf + ",\"style\":\"candles\"}";
             http.newWebSocket(new Request.Builder().url("wss://api.derivws.com/trading/v1/options/ws/public").build(), new okhttp3.WebSocketListener() {
                 public void onOpen(okhttp3.WebSocket x, Response r) { x.send(msg); }
                 public void onMessage(okhttp3.WebSocket x, String m) { js("tc", m); x.close(1000, null); }
                 public void onFailure(okhttp3.WebSocket x, Throwable e, Response r) { js("tc", "{\"error\":{\"message\":\"Chart data failed\"}}"); }
             });
         }
+        // update 15: saved candles between two times, for the test chart: JSON [[epoch,open,high,low,close],...]
+        @JavascriptInterface public String candlesRange(String sym, int tf, long from, long to, int max) { return Backtest.range(getFilesDir(), sym, tf, from, to, max); }
         @JavascriptInterface public String stratCfg() { return sp.getString("stake", "10") + "," + sp.getString("mult", "") + "," + sp.getString("lim", "30"); }
         @JavascriptInterface public void stratSave(String stake, String mult, String lim) {
             sp.edit().putString("stake", String.valueOf(d(stake, 10))).putString("mult", String.valueOf((long) d(mult, 100))).putString("lim", String.valueOf(d(lim, 30))).apply();

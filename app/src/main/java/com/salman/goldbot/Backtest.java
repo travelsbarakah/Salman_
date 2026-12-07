@@ -64,6 +64,23 @@ public class Backtest {
         finally { try { if (out != null) out.close(); } catch (Exception e) { } }
     }
 
+    /** update 15: saved candles with epoch from..to (newest max kept), as JSON [[epoch,open,high,low,close],...] for the test chart */
+    static String range(File dir, String sym, int tf, long from, long to, int max) {
+        if (!(Ea.GOLD.equals(sym) || Ea.BTC.equals(sym) || Ea.ETH.equals(sym))) return "[]";
+        TreeMap<Long, double[]> m = load(dir, sym, tf);
+        if (m.isEmpty() || from > to) return "[]";
+        ArrayList<Long> keys = new ArrayList<Long>(m.subMap(from, true, to, true).keySet());
+        int cap = Math.max(10, Math.min(5000, max));
+        int start = Math.max(0, keys.size() - cap);
+        StringBuilder b = new StringBuilder("[");
+        for (int i = start; i < keys.size(); i++) {
+            double[] v = m.get(keys.get(i));
+            if (i > start) b.append(",");
+            b.append("[").append(keys.get(i)).append(",").append(v[0]).append(",").append(v[1]).append(",").append(v[2]).append(",").append(v[3]).append("]");
+        }
+        return b.append("]").toString();
+    }
+
     /** what is saved for one time frame, as JSON for the page. Reads only the first and last record (fast). */
     static String info(File dir, String sym, int tf) {
         RandomAccessFile r = null;

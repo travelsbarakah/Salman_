@@ -27,6 +27,7 @@ button{border:0;border-radius:12px;color:#fff;font-weight:bold;font-size:20px;pa
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .card{background:var(--card);border-radius:10px;padding:11px;margin-bottom:9px;border-left:5px solid #888}
 .card.win,.card.BUY{border-color:var(--g)}.card.loss,.card.SELL{border-color:var(--r)}
+.card.sel{outline:2px solid #58a6ff}
 .r1{display:flex;justify-content:space-between;font-size:16px}
 .pl{font-weight:bold}.g{color:#3fb950}.r{color:var(--r)}
 .btns{display:flex;gap:8px;margin-top:8px}
@@ -62,6 +63,7 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
  <div class="row"><div class="acc" id="curacct" style="flex:1">No account selected</div><div class="chip" onclick="tab('acc')">Change</div></div>
  <div class="row" id="syms"></div>
  <div class="row" id="tfs"></div>
+ <button class="bg" style="font-size:16px;padding:12px;margin-bottom:8px" onclick="apOpen()">+ Apply strategy to this chart</button>
  <div class="lp" id="lp">--</div>
  <canvas id="cv"></canvas>
  <div class="err" id="cerr"></div>
@@ -90,23 +92,16 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 
 <div id="p_bot" class="page">
  <div id="s_list">
-  <h3>My strategies</h3>
-  <div class="sc" onclick="openStrat('ea')"><div><b>EMA + ADX Gold</b><div class="mut" id="sub_ea">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('sk')"><div><b>SK</b><div class="mut">London open range sweep</div><div class="mut" id="sub_sk">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('sb')"><div><b>Strict_1_Min_BTC</b><div class="mut">Bollinger reference candle, Bitcoin</div><div class="mut" id="sub_sb">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('sn')"><div><b>Sniper</b><div class="mut">Swing offset trigger (SwingOffsetEA)</div><div class="mut" id="sub_sn">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('bb')"><div><b>BB_BuySell_EA_v2</b><div class="mut">Bollinger band reclaim</div><div class="mut" id="sub_bb">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('rs')"><div><b>RSI Pullback (EMA200)</b><div class="mut">Buy dips in an uptrend, sell rallies in a downtrend</div><div class="mut" id="sub_rs">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('st')"><div><b>Supertrend</b><div class="mut">Enter when the Supertrend line flips</div><div class="mut" id="sub_st">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('dn')"><div><b>Donchian Breakout</b><div class="mut">Break of the 20 candle high or low</div><div class="mut" id="sub_dn">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('mc')"><div><b>MACD Cross (EMA200)</b><div class="mut">MACD crosses its signal line with the trend</div><div class="mut" id="sub_mc">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('pa')"><div><b>Engulfing / Pin Bar S-R</b><div class="mut">Reversal candle at support or resistance</div><div class="mut" id="sub_pa">Off</div></div><div class="mut">&#8250;</div></div>
-  <div class="sc" style="margin-top:10px" onclick="openStrat('br')"><div><b>BB Reclaim + Trend</b><div class="mut">Bollinger reclaim with a trend filter (T4Dreamer indicator)</div><div class="mut" id="sub_br">Off</div></div><div class="mut">&#8250;</div></div>
+  <button class="bg" style="font-size:16px;padding:12px;margin-bottom:4px" onclick="apOpen()">+ New bot (Apply strategy)</button>
+  <h3>Active bots</h3>
+  <div id="bl_on"></div>
+  <h3>Stopped bots (trade history kept)</h3>
+  <div id="bl_off"></div>
  </div>
  <div id="s_det" style="display:none">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px">
    <div><button class="bn" style="font-size:14px;padding:8px 12px;width:auto" onclick="backStrat()">&#8249; Back</button></div>
-   <div style="display:flex;align-items:center;gap:10px"><b id="s_onl">OFF</b><div class="sw" id="s_sw" onclick="togStrat()"><i></i></div></div>
+   <div id="s_swrow" style="display:flex;align-items:center;gap:10px"><b id="s_onl">OFF</b><div class="sw" id="s_sw" onclick="togStrat()"><i></i></div></div>
   </div>
   <h3 style="margin-top:6px" id="s_title">EMA + ADX Gold</h3>
   <div class="mut" id="s_desc" style="margin-bottom:6px"></div>
@@ -137,14 +132,27 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
   </div>
   <div id="s_x5w" style="display:none;margin-bottom:8px"><label id="s_l5">Stop buffer</label><input id="s_x5" type="number" inputmode="decimal"></div>
   <div class="mut" style="margin-bottom:8px"><span id="s_rule">Stop loss and take profit follow the strategy: risk 1 to make 2.</span> Auto trades only run on the Demo account.</div>
-  <button class="bn" style="font-size:15px;padding:11px" onclick="saveStrat()">Save settings</button>
+  <button class="bn" id="s_savebtn" style="font-size:15px;padding:11px" onclick="saveStrat()">Save settings</button>
+  <button class="bg" id="s_runbtn" style="display:none;font-size:20px;padding:16px;margin-top:4px" onclick="runBot()">RUN BOT</button>
   <div class="err" id="berr"></div>
-  <h3>Test on past data</h3>
-  <button class="bg" style="font-size:15px;padding:11px" onclick="testPick(cur)">Test this strategy on the Test page</button>
-  <h3>Trades</h3>
-  <div class="mut" id="s_day" style="margin-bottom:6px"></div>
-  <div id="s_trades"><div class="mut c">No trades yet</div></div>
-  <button class="bn" style="font-size:14px;padding:10px;margin-top:8px" onclick="clearTr()">Clear ALL trade lists</button>
+ </div>
+ <div id="s_bv" style="display:none">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px">
+   <button class="bn" style="font-size:14px;padding:8px 12px;width:auto" onclick="backBots()">&#8249; Bots</button>
+   <div style="display:flex;align-items:center;gap:10px"><b id="bv_onl">OFF</b><div class="sw" id="bv_sw" onclick="bvTog()"><i></i></div></div>
+  </div>
+  <h3 style="margin-top:6px" id="bv_title"></h3>
+  <div class="stg" id="bv_stage">OFF</div>
+  <div class="mut c" id="bv_info"></div>
+  <div class="err" id="bv_err"></div>
+  <div id="bv_chart"></div>
+  <div class="two" style="margin-top:8px"><button class="bn" style="font-size:15px;padding:11px" onclick="bvSettings()">Settings</button><button class="bg" style="font-size:15px;padding:11px" onclick="testPick(cur)">Test on past data</button></div>
+  <div class="grid" id="bv_stats"></div>
+  <div class="mut" id="bv_day" style="margin-bottom:6px"></div>
+  <h3>Trade history - this bot only</h3>
+  <div id="bv_list"></div>
+  <button class="bn" id="bv_more" style="display:none;font-size:14px;padding:10px;margin-bottom:10px" onclick="BV.page()">Show more</button>
+  <button class="bn" style="font-size:14px;padding:10px" onclick="clearTr()">Clear ALL trade lists</button>
  </div>
 </div>
 
@@ -217,8 +225,13 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
  <button class="bn" style="font-size:15px;padding:11px;margin-top:10px" onclick="Bot.battery()">Allow background (battery)</button>
 </div>
 
-<div class="nav"><div id="n_trade" onclick="tab('trade')">Trade</div><div id="n_acc" onclick="tab('acc')">Accounts</div><div id="n_hist" onclick="tab('hist')">History</div><div id="n_test" onclick="tab('test')">Test</div><div id="n_bot" onclick="tab('bot')">Strategy</div><div id="n_set" onclick="tab('set')">Settings</div></div>
+<div class="nav"><div id="n_trade" onclick="tab('trade')">Chart</div><div id="n_bot" onclick="tab('bot')">Bots</div><div id="n_test" onclick="tab('test')">Test</div><div id="n_hist" onclick="tab('hist')">History</div><div id="n_acc" onclick="tab('acc')">Accounts</div><div id="n_set" onclick="tab('set')">Settings</div></div>
 <div id="toast"></div>
+<div id="ap" style="display:none;position:fixed;left:0;right:0;top:0;bottom:0;background:#0d1117;z-index:20;overflow:auto;padding:12px">
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px"><button class="bn" style="font-size:14px;padding:8px 12px;width:auto" onclick="apClose()">&#8249; Back</button><b id="ap_t"></b></div>
+ <div class="mut" id="ap_h" style="margin-bottom:10px"></div>
+ <div id="ap_l"></div>
+</div>
 <div id="tw" style="display:none;position:fixed;left:0;right:0;top:0;bottom:0;background:#0d1117;z-index:20;overflow:auto;padding:12px">
  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px"><button class="bn" style="font-size:14px;padding:8px 12px;width:auto" onclick="twClose()">&#8249; Back</button><b id="tw_t" style="text-align:right"></b></div>
  <div class="lp" id="tw_pl"></div>
@@ -239,7 +252,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 
 var SYMS=[['frxXAUUSD','Gold'],['cryBTCUSD','Bitcoin'],['cryETHUSD','Ethereum']];
-var TFS=[[60,'M1'],[300,'M5'],[900,'M15'],[3600,'H1']];
+var TFS=[[60,'M1'],[300,'M5'],[900,'M15'],[1800,'M30'],[3600,'H1']];
 var sym=ls('sym')||'frxXAUUSD',gran=parseInt(ls('gran')||'60',10);
 var candles=[],accounts=[],acct=null,bal=null,ccy='USD',opens={},link='';
 var page='trade';
@@ -250,14 +263,16 @@ function ask(msg,label,cb){$('mmsg').textContent=msg;$('mok').textContent=label;
 
 var navH=[];
 function goBack(){
+ if($('ap').style.display==='block'){apClose();return true}
  if($('tw').style.display==='block'){twClose();return true}
  if($('modal').style.display==='flex'){$('modal').style.display='none';return true}
  if($('modal2').style.display==='flex'){$('modal2').style.display='none';return true}
  if(page==='bot'&&sview==='det'){backStrat();return true}
+ if(page==='bot'&&sview==='bv'){backBots();return true}
  if(page==='test'&&tview==='det'){tBack();return true}
  if(navH.length){var p=navH.pop();tab(p);navH.pop();return true}
  return false}
-function tab(n){if(n!==page){navH.push(page);if(navH.length>20)navH.shift()}page=n;['trade','acc','hist','test','bot','set'].forEach(function(x){$('p_'+x).style.display=x===n?'block':'none';$('n_'+x).className=x===n?'on':''});if(n==='trade')setTimeout(draw,50);if(n==='bot')ref();if(n==='hist'&&acct)Bot.history();if(n==='test')testOpen();if(n==='set')$('s_dlim').value=Bot.lim()}
+function tab(n){if(n==='bot'&&page!=='bot'&&sview==='det'){sview='list';applyMode=false}if(n!==page){navH.push(page);if(navH.length>20)navH.shift()}page=n;['trade','acc','hist','test','bot','set'].forEach(function(x){$('p_'+x).style.display=x===n?'block':'none';$('n_'+x).className=x===n?'on':''});if(n==='trade')setTimeout(draw,50);if(n==='bot'){ref();if(sview==='bv')setTimeout(function(){BV.paint()},60)}if(n==='hist'&&acct)Bot.history();if(n==='test')testOpen();if(n==='set')$('s_dlim').value=Bot.lim()}
 
 function chips(){
  $('syms').innerHTML=SYMS.map(function(s){return '<div class="chip'+(s[0]===sym?' on':'')+'" onclick="pickSym(\''+s[0]+'\')">'+s[1]+'</div>'}).join('');
@@ -465,9 +480,9 @@ var SD={
 };
 function stJ(){var s={};try{s=JSON.parse(Bot.state())}catch(e){}return s}
 function tfName(g){for(var i=0;i<STFS.length;i++)if(STFS[i][0]===g)return STFS[i][1];return g+'s'}
-function openStrat(k){sview='det';cur=k;Bot.setCur(k);var c=Bot.stratCfg().split(',');$('s_stake').value=c[0]||'10';$('s_mult').value=c[1]||ls('mult')||'100';$('s_lim').value=c[2]||'30';
+function openStrat(k,from){sFrom=from||'list';applyMode=(sFrom==='chart');sview='det';cur=k;Bot.setCur(k);if(applyMode){Bot.setTf(apBest(k));if(SD[k].syms)Bot.setSym(sym)}var c=Bot.stratCfg().split(',');$('s_stake').value=c[0]||'10';$('s_mult').value=c[1]||ls('mult')||'100';$('s_lim').value=c[2]||'30';
  $('s_title').textContent=SD[k].name;$('s_desc').textContent=SD[k].desc;loadTfCfg();tfChips();exChips();ref()}
-function backStrat(){sview='list';ref()}
+function backStrat(){if(sFrom==='chart'){applyMode=false;sview='list';tab('trade');return}if(sFrom==='bv'){openBot(cur);return}sview='list';ref()}
 function saveAll(){Bot.stratSave($('s_stake').value,$('s_mult').value,$('s_lim').value);Bot.tfSave($('s_adx').value,$('s_atr').value,$('s_sh').value,$('s_eh').value,$('s_x5').value)}
 function saveStrat(){saveAll();toast('Saved')}
 function tfChips(){
@@ -506,12 +521,16 @@ function clearTr(){ask('Clear the trade lists of all strategies?','Clear',functi
 var STG={waiting:'WAITING for all flags',signal:'SIGNAL FOUND',open:'TRADE OPEN',limit:'STOPPED: daily loss limit reached'};
 function ref(){
  if(!SD[cur])cur='ea';
+ $('s_list').style.display=sview==='list'?'block':'none';$('s_det').style.display=sview==='det'?'block':'none';$('s_bv').style.display=sview==='bv'?'block':'none';
+ if(sview==='list'){renderBots();return}
+ if(sview==='bv'){bvRefresh();return}
  var r=Bot.running(),s=stK(cur),fresh=!!(s.ts&&(Date.now()-s.ts<180000));
  var mine=r&&isLive(cur);
  var stage=!mine?'off':(!fresh?'check':(s.stage||'waiting'));
- $('s_list').style.display=sview==='list'?'block':'none';$('s_det').style.display=sview==='det'?'block':'none';
- ['ea','sk','sb','sn','bb','rs','st','dn','mc','pa','br'].forEach(function(k){var on=r&&isLive(k),q=stK(k),f2=!!(q.ts&&(Date.now()-q.ts<180000));$('sub_'+k).textContent=(on?('On - '+(!f2?'checking...':(STG[q.stage]||'waiting'))):'Off')+'  |  '+tfName(Bot.tfOf(k))});
- if(sview!=='det')return;
+ $('s_swrow').style.display=applyMode?'none':'flex';
+ ['s_stage','s_info','s_note'].forEach(function(id){$(id).style.display=applyMode?'none':'block'});
+ $('s_runbtn').style.display=applyMode?'block':'none';$('s_savebtn').style.display=applyMode?'none':'block';
+ $('s_runbtn').textContent=mine?'SAVE AND KEEP BOT RUNNING':'RUN BOT';
  $('s_sw').className='sw'+(mine?' on':'');$('s_onl').textContent=mine?'ON':'OFF';
  $('s_stage').className='stg '+(mine?stage:'');
  $('s_stage').textContent=!mine?'OFF - turn the switch on':(stage==='check'?'Checking the market...':(STG[stage]||'WAITING'));
@@ -523,15 +542,7 @@ function ref(){
   var mk=!on?'<b class="mut">&#8211;</b>':(f?'<b class="'+(f.ok?'g':'r')+'">'+(f.ok?'&#10004;':'&#10008;')+'</b>':'<b class="mut">&#8226;</b>');
   var sub=!on?'switched off - not needed':(f?f.v:'');
   return '<div class="fl" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="'+(on?'':'opacity:.5')+'">'+mk+esc(f&&on?f.n:nm)+(sub?'<div class="mut" style="margin-left:22px">'+esc(sub)+'</div>':'')+'</div>'+(canTog(i)?'<div class="sw'+(on?' on':'')+'" onclick="togFlag('+i+')"><i></i></div>':'')+'</div>'}).join('');
- $('berr').textContent=mine?(Bot.errOf(cur)||s.serr||''):'';
- var dp=s.dayPnl||0;$('s_day').textContent=(r&&s.ts)?('Today, all strategies together: '+(dp>=0?'+':'')+dp.toFixed(2)+' $ (one shared daily loss limit)'):'';
- var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
- a=a.filter(function(x){return tradeSid(x)===cur});
- $('s_trades').innerHTML=a.length?a.map(function(x){
-  var st=x.state,cls=st==='closed'?(x.profit>=0?'win':'loss'):'',pl=(x.profit!==undefined)?'<span class="pl '+(x.profit>=0?'g':'r')+'">'+(x.profit>=0?'+':'')+x.profit.toFixed(2)+' $</span>':'';
-  var lab=st==='closed'?'Closed':st==='open'?'Open':st==='sent'?'Sending':st==='failed'?'Failed':'Skipped';
-  var op=(st==='open'&&x.id),lv=(x.vsl>0&&st!=='skipped'&&st!=='failed')?'<div class="mut">SL '+x.vsl.toFixed(2)+(x.tp>0?'  |  TP '+x.tp.toFixed(2):'  |  no fixed target')+'</div>':'';
-  return '<div class="card '+cls+'"'+(op?' onclick="openTW('+x.id+')"':'')+'><div class="r1"><b>'+esc(x.side)+' '+x.entry.toFixed(2)+'</b>'+pl+'</div><div class="mut">'+esc(x.s||'EMA + ADX')+' - '+lab+' - '+new Date(x.t*1000).toLocaleString()+'</div>'+lv+'<div class="mut">SL $'+x.slUsd.toFixed(2)+(x.tpUsd>0?'  TP $'+x.tpUsd.toFixed(2):'  (no Deriv target)')+(x.note?'<br>'+esc(x.note):'')+(op?'<br><b style="color:#58a6ff">Tap to open the trade window</b>':'')+'</div></div>'}).join(''):'<div class="mut c">No trades yet</div>';
+ $('berr').textContent=mine?(Bot.errOf(cur)||s.serr||''):''
 }
 
 // ---------------------------------------------------------------- trade window (update 13)
@@ -554,7 +565,7 @@ function openTW(id){
 function twReq(){if(twT)Bot.tcandles(twT.sym,twTf,150)}
 function twClose(){$('tw').style.display='none';clearInterval(twH);twId=null}
 function twCloseTrade(){var id=twId;ask('Close this trade now?','Close',function(){Bot.close(String(id))})}
-function onTc(m){if(!twId||!twT||!m||!m.candles||!m.candles.length)return;var e=m.echo_req||{};if(e.ticks_history&&e.ticks_history!==twT.sym)return;twC=m.candles;twRender()}
+function onTc(m){if(page==='bot'&&sview==='bv'&&!twId){bvTc(m);return}if(!twId||!twT||!m||!m.candles||!m.candles.length)return;var e=m.echo_req||{};if(e.ticks_history&&e.ticks_history!==twT.sym)return;twC=m.candles;twRender()}
 function twRender(){
  var t=twT;if(!t)return;
  var last=twC.length?Number(twC[twC.length-1].close):0,pl=t.pl,open=(t.state==='open');
@@ -717,6 +728,7 @@ function tDetail(){
  h+='<div class="mut"><b>'+esc(r.tfName)+' - '+esc(r.modeName)+'</b></div>';
  h+='<div class="mut">'+new Date(r.from*1000).toLocaleDateString()+' to '+new Date(r.to*1000).toLocaleDateString()+' ('+r.days+' days, '+r.candles+' candles). Tested '+new Date(r.created).toLocaleString()+'</div>';
  if(r.days<r.asked*0.9)h+='<div class="mut">Deriv gave '+r.days+' days, less than the '+r.asked+' asked for.</div>';
+ if(r.trades>0){TV.init(r.sym,r.tf);h+='<div style="margin-top:8px">'+TV.html()+'</div>'}
  h+='<div class="grid">'+tStat('Trades',r.trades+' ('+r.wins+' win / '+r.losses+' loss)')+tStat('Win rate',r.winRate.toFixed(1)+' %')
   +tStat('Net profit',(r.net>=0?'+':'')+r.net.toFixed(2)+' $',r.net>=0?'g':'r')+tStat('Profit factor',r.pf>=99?'-':r.pf.toFixed(2))
   +tStat('Worst drawdown',r.maxdd.toFixed(2)+' $','r')+tStat('Best / worst trade','+'+r.best.toFixed(2)+' / '+r.worst.toFixed(2))
@@ -732,20 +744,9 @@ function tDetail(){
  if(r.byDay&&r.byDay.length){h+='<h3>Results by day</h3>'+r.byDay.slice().reverse().slice(0,30).map(function(x){return '<div class="line"><span>'+new Date(x[0]*1000).toLocaleDateString()+'</span><span class="mut">'+x[2]+' trades</span><span class="pl '+(x[1]>=0?'g':'r')+'">'+(x[1]>=0?'+':'')+x[1].toFixed(2)+' $</span></div>'}).join('')+(r.byDay.length>30?'<div class="mut">Newest 30 days shown.</div>':'')}
  if(r.trades>0)h+='<h3>Trades ('+(r.cut?'newest '+r.tl.length+' of '+r.trades:r.tl.length)+')</h3>';
  $('t_dbody').innerHTML=h;$('t_trs').innerHTML='';
- if(r.trades>0)drawEq(r.eq,'t_cv');
- tMore();
+ if(r.trades>0){drawEq(r.eq,'t_cv');TV.bind();TV.setTrades(tvTrades(r));TV.start();TV.list('t_trs','t_more',false)}else $('t_more').style.display='none';
 }
-function tMore(){
- var a=tCur.tl||[],end=a.length-tShown,beg=Math.max(0,end-40),h='';
- for(var i=end-1;i>=beg;i--){var x=a[i],win=x[7]>0;
-  h+='<div class="card '+(win?'win':'loss')+'"><div class="r1"><b>'+(x[2]>0?'BUY':'SELL')+' '+x[3].toFixed(2)+' &#8594; '+x[4].toFixed(2)+'</b><span class="pl '+(win?'g':'r')+'">'+(x[7]>=0?'+':'')+x[7].toFixed(2)+' $</span></div>'
-   +'<div class="mut">'+esc((tCur.reasons&&tCur.reasons[x[8]])||'')+' - held '+dur(Math.round((x[1]-x[0])/60))+'</div>'
-   +'<div class="mut">Opened '+new Date(x[0]*1000).toLocaleString()+'</div>'
-   +'<div class="mut">First stop '+x[5].toFixed(2)+(x[6]>0?'  Target '+x[6].toFixed(2):'')+'</div></div>'}
- $('t_trs').insertAdjacentHTML('beforeend',h);
- tShown+=end-beg;
- var left=a.length-tShown;$('t_more').style.display=left>0?'block':'none';$('t_more').textContent='Show more ('+left+' left)';
-}
+function tMore(){TV.page()}
 function tAgain(){
  var jb={s:tCur.sid,tf:tCur.tf,mode:tCur.mode,a:tCur.sym};if(tCur.spec){if(tCur.spec.b)jb.b=tCur.spec.b;if(tCur.spec.fon)jb.fon=tCur.spec.fon}
  var m=Bot.tStart(JSON.stringify([jb]),tCur.asked,false);
@@ -765,6 +766,239 @@ function drawEq(a,id){
  for(var i=0;i<a.length;i++){var px=a.length===1?w/2:i*(w-8)/(a.length-1)+4;if(i===0)x.moveTo(px,Y(a[i]));else x.lineTo(px,Y(a[i]))}
  x.stroke();
 }
+
+/* ---------------- chart + trade list for the Bots page and the Test page (update 15) ---------------- */
+function f2(v){return Number(v).toFixed(2)}
+function Vw(p,G,mode){
+ var V={p:p,G:G,mode:mode,sym:'',tf:60,C:[],T:[],first:0,n:80,sel:-1,shown:0,msg:'',cid:'',mid:'',hit:[],noL:0,noR:0};
+ V.init=function(sym,tf){V.sym=sym;V.tf=tf;V.C=[];V.T=[];V.first=0;V.n=80;V.sel=-1;V.shown=0;V.msg='';V.hit=[];V.noL=0;V.noR=0};
+ V.html=function(){
+  return '<canvas id="'+p+'_cv" style="height:320px;touch-action:none"></canvas>'
+   +'<div class="row" style="margin:6px 0 4px"><div class="chip" onclick="'+G+'.zoom(1.4)">&#8722;</div><div class="chip" onclick="'+G+'.zoom(0.7)">+</div>'
+   +'<div class="chip" onclick="'+G+'.step(-1)">&#8249; Trade</div><div class="chip" onclick="'+G+'.step(1)">Trade &#8250;</div>'
+   +'<div class="chip" onclick="'+G+'.end()">Latest</div></div>'
+   +'<div class="mut" id="'+p+'_inf"></div>'
+   +'<div class="mut" style="margin:4px 0 6px"><span class="g">&#9650;</span> buy &nbsp;<span class="r">&#9660;</span> sell &nbsp;dashed line = entry to exit (green win, red loss, blue still open)</div>'};
+ V.fmt=function(t){var d=new Date(t*1000),z=function(x){return x<10?'0'+x:''+x};return z(d.getDate())+'/'+z(d.getMonth()+1)+' '+z(d.getHours())+':'+z(d.getMinutes())};
+ V.idxAt=function(t){var C=V.C;if(!C.length||t<C[0].t)return -1;var lo=0,hi=C.length-1;while(lo<hi){var m=(lo+hi+1)>>1;if(C[m].t<=t)lo=m;else hi=m-1}return lo};
+ V.reindex=function(){var L=V.C.length-1;V.T.forEach(function(x){
+   x.c0=(x.draw===false||L<0)?-1:V.idxAt(x.t0);
+   x.c1=-1;
+   if(x.c0>=0){if(x.open)x.c1=L;else if(x.t1>0)x.c1=V.idxAt(x.t1)}
+   x.exv=x.open?(L>=0?V.C[L].c:0):(x.ex||0)})};
+ V.setTrades=function(arr){arr.sort(function(a,b){return a.t0-b.t0});V.T=arr;if(V.sel>=arr.length)V.sel=-1;V.reindex()};
+ V.clamp=function(){var L=V.C.length;V.n=Math.min(400,Math.max(10,Math.round(V.n)));if(L&&V.n>L)V.n=L;V.first=Math.max(0,Math.min(V.first,L-V.n))};
+ V.fetch=function(a,b){try{return JSON.parse(Bot.candlesRange(V.sym,V.tf,Math.round(a),Math.round(b),3000)).map(function(k){return{t:k[0],o:k[1],h:k[2],l:k[3],c:k[4]}})}catch(e){return[]}};
+ V.merge=function(a){
+  if(!a.length)return;
+  var C=V.C,oi=Math.max(0,Math.min(C.length-1,Math.floor(V.first))),anchor=C.length?C[oi].t:0,m={};
+  C.forEach(function(c){m[c.t]=c});a.forEach(function(c){m[c.t]=c});
+  V.C=Object.keys(m).map(function(k){return m[k]}).sort(function(x,y){return x.t-y.t});
+  if(anchor){var j=V.idxAt(anchor);if(j>=0)V.first+=j-oi}
+  V.reindex()};
+ V.live=function(arr){
+  if(!arr.length)return;
+  if(!V.C.length){V.C=arr;V.reindex();V.n=80;V.first=Math.max(0,arr.length-V.n);V.paint();return}
+  var atEnd=V.first+V.n>=V.C.length-0.5;V.merge(arr);
+  if(atEnd)V.first=V.C.length-V.n;
+  V.paint()};
+ V.start=function(){
+  var T=V.T;if(!T.length)return;
+  var x=T[T.length-1],arr=V.fetch(x.t0-450*V.tf,x.t0+450*V.tf);
+  if(!arr.length){V.msg='No saved candles for this chart. Run the test again to download them.';V.paint();return}
+  V.C=arr;V.reindex();V.n=80;V.focus(T.length-1)};
+ V.extend=function(d){
+  if(!V.C.length||V.mode!=='test'||V.busy||(d<0?V.noL:V.noR))return;
+  V.busy=1;var s=V.tf,a,b;
+  if(d<0){b=V.C[0].t-s;a=b-700*s}else{a=V.C[V.C.length-1].t+s;b=a+700*s}
+  var arr=V.fetch(a,b);
+  if(arr.length)V.merge(arr);else{if(d<0)V.noL=1;else V.noR=1}
+  V.busy=0};
+ V.focus=function(i){
+  var x=V.T[i];if(!x)return;V.sel=i;
+  if(x.c0<0&&V.mode==='test'){var arr=V.fetch(x.t0-450*V.tf,x.t0+450*V.tf);if(arr.length){V.C=arr;V.first=0;V.reindex()}}
+  if(x.c0<0){toast('No candles loaded for this trade',true);V.paint();V.mark();return}
+  var a=x.c0,b=x.c1>=0?x.c1:x.c0,span=Math.abs(b-a)+30;
+  V.n=Math.max(30,Math.min(400,Math.max(V.n,span)));
+  V.clamp();V.first=(a+b)/2-V.n/2;V.clamp();V.paint();V.mark()};
+ V.pickList=function(i){V.focus(i);var cv=$(p+'_cv');if(cv)window.scrollTo(0,cv.getBoundingClientRect().top+(window.pageYOffset||0)-60)};
+ V.step=function(d){
+  var T=V.T;if(!T.length)return;
+  var k=V.sel<0?(d>0?-1:T.length):V.sel;
+  do{k+=d}while(k>=0&&k<T.length&&T[k].draw===false);
+  if(k<0||k>=T.length){toast(d>0?'That is the newest trade':'That is the oldest trade');return}
+  V.focus(k)};
+ V.zoom=function(f){var c=V.first+V.n/2;V.n=V.n*f;V.clamp();V.first=c-V.n/2;V.clamp();V.paint()};
+ V.end=function(){if(V.mode==='test'&&V.T.length){V.focus(V.T.length-1);return}V.first=V.C.length-V.n;V.clamp();V.paint()};
+ V.tap=function(px,py){
+  var best=-1,bd=900;
+  V.hit.forEach(function(h){var d=(h.x-px)*(h.x-px)+(h.y-py)*(h.y-py);if(d<bd){bd=d;best=h.i}});
+  V.sel=best;V.paint();V.mark()};
+ V.paint=function(){V.draw();V.info()};
+ V.info=function(){
+  var e=$(p+'_inf');if(!e)return;
+  var x=V.sel>=0?V.T[V.sel]:null;
+  e.innerHTML=x?('<b>#'+(V.sel+1)+' '+(x.buy?'BUY':'SELL')+'</b> '+f2(x.en)+(x.exv>0?' &#8594; '+f2(x.exv):'')+'  <b class="'+(x.pl>=0?'g':'r')+'">'+(x.pl>=0?'+':'')+f2(x.pl)+' $</b><br>'+V.fmt(x.t0)+(x.t1>0?' &#8594; '+V.fmt(x.t1):(x.open?' (still open)':''))+(x.sl>0?'  |  SL '+f2(x.sl):'')+(x.tp>0?'  TP '+f2(x.tp):'')):'Drag to scroll. Pinch or use - and + to zoom. Tap an arrow to see that trade.'};
+ V.draw=function(){
+  var cv=$(p+'_cv');if(!cv)return;
+  var dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
+  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+  var g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  var C=V.C;V.hit=[];
+  if(!C.length){g.fillStyle='#8b949e';g.font='14px sans-serif';g.fillText(V.msg||'Loading candles...',12,24);return}
+  V.clamp();
+  var n=V.n,f=V.first,i0=Math.max(0,Math.floor(f)),i1=Math.min(C.length-1,Math.ceil(f+n)),hi=-1e18,lo=1e18,i;
+  for(i=i0;i<=i1;i++){if(C[i].h>hi)hi=C[i].h;if(C[i].l<lo)lo=C[i].l}
+  var pad=(hi-lo)*0.1||1;hi+=pad;lo-=pad;
+  var pw=62,top=8,bot=H-18,cw=(W-pw)/n;
+  function X(k){return (k-f)*cw+cw/2}
+  function Y(v){return top+(hi-v)/(hi-lo)*(bot-top)}
+  g.font='11px sans-serif';g.textAlign='left';
+  for(i=0;i<=4;i++){var pr=lo+(hi-lo)*i/4,yy=Y(pr);g.strokeStyle='#222a34';g.lineWidth=1;g.beginPath();g.moveTo(0,yy);g.lineTo(W-pw,yy);g.stroke();g.fillStyle='#8b949e';g.fillText(pr.toFixed(2),W-pw+4,yy+4)}
+  for(i=0;i<4;i++){var kk=Math.min(C.length-1,Math.max(0,Math.round(f+n*(i+0.5)/4)));g.fillStyle='#8b949e';g.fillText(V.fmt(C[kk].t),Math.max(0,X(kk)-28),H-4)}
+  g.save();g.beginPath();g.rect(0,0,W-pw,bot);g.clip();
+  for(i=i0;i<=i1;i++){var c=C[i],cx=X(i),up=c.c>=c.o;g.strokeStyle=up?'#2ea043':'#f85149';g.fillStyle=g.strokeStyle;g.lineWidth=1;g.beginPath();g.moveTo(cx,Y(c.h));g.lineTo(cx,Y(c.l));g.stroke();var yt=Y(Math.max(c.o,c.c)),bh=Math.max(1,Math.abs(Y(c.o)-Y(c.c)));g.fillRect(cx-cw*0.35,yt,Math.max(1,cw*0.7),bh)}
+  var order=[],ti;
+  for(ti=0;ti<V.T.length;ti++)if(ti!==V.sel)order.push(ti);
+  if(V.sel>=0)order.push(V.sel);
+  order.forEach(function(ti){
+   var x=V.T[ti];if(x.c0<0)return;
+   var a=x.c0,b=x.c1>=0?x.c1:x.c0;
+   if(Math.max(a,b)<i0-1||Math.min(a,b)>i1+1)return;
+   var sel=(ti===V.sel),col=x.open?'#58a6ff':(x.pl>=0?'#3fb950':'#f85149'),ex=x.exv>0?x.exv:0,xa=X(x.c0),ya=Y(x.en);
+   if(ex>0&&x.c1>=0){g.save();g.strokeStyle=col;g.lineWidth=sel?2.5:1.5;g.setLineDash([4,3]);g.beginPath();g.moveTo(xa,ya);g.lineTo(X(x.c1),Y(ex));g.stroke();g.restore();
+    if(!x.open){g.fillStyle=col;g.beginPath();g.arc(X(x.c1),Y(ex),sel?5:3.5,0,6.2832);g.fill()}}
+   if(sel){var xe=X(Math.max(x.c1,x.c0+6));[[x.sl,'#f85149','SL'],[x.tp,'#2ea043','TP']].forEach(function(q){if(q[0]>0){g.save();g.strokeStyle=q[1];g.lineWidth=1;g.setLineDash([5,4]);g.beginPath();g.moveTo(xa,Y(q[0]));g.lineTo(xe,Y(q[0]));g.stroke();g.restore();g.fillStyle=q[1];g.fillText(q[2]+' '+f2(q[0]),Math.min(xe+3,W-pw-70),Y(q[0])-3)}})}
+   g.fillStyle=x.buy?'#3fb950':'#f85149';g.beginPath();
+   if(x.buy){g.moveTo(xa,ya);g.lineTo(xa-6,ya+11);g.lineTo(xa+6,ya+11)}else{g.moveTo(xa,ya);g.lineTo(xa-6,ya-11);g.lineTo(xa+6,ya-11)}
+   g.closePath();g.fill();
+   if(sel){g.strokeStyle='#58a6ff';g.lineWidth=2;g.beginPath();g.arc(xa,ya+(x.buy?6:-6),11,0,6.2832);g.stroke()}
+   V.hit.push({i:ti,x:xa,y:ya+(x.buy?6:-6)})});
+  g.restore();
+  if(V.mode==='live'&&i1===C.length-1){var last=C[C.length-1].c,ly=Y(last);g.save();g.setLineDash([4,3]);g.strokeStyle='#d29922';g.beginPath();g.moveTo(0,ly);g.lineTo(W-pw,ly);g.stroke();g.restore();g.fillStyle='#d29922';g.fillRect(W-pw,ly-9,pw,18);g.fillStyle='#000';g.fillText(last.toFixed(2),W-pw+4,ly+4)}};
+ V.bind=function(){
+  var cv=$(p+'_cv');if(!cv)return;
+  var s={mode:0,x:0,f:0,d:1,n:80,mv:0};
+  function dist(e){var a=e.touches[0],b=e.touches[1];return Math.sqrt((a.clientX-b.clientX)*(a.clientX-b.clientX)+(a.clientY-b.clientY)*(a.clientY-b.clientY))}
+  cv.addEventListener('touchstart',function(e){e.preventDefault();
+   if(e.touches.length===1){s.mode=1;s.x=e.touches[0].clientX;s.f=V.first;s.mv=0}
+   else if(e.touches.length>=2){s.mode=2;s.d=dist(e)||1;s.n=V.n;s.f=V.first;s.mv=1}},{passive:false});
+  cv.addEventListener('touchmove',function(e){e.preventDefault();
+   var W=cv.clientWidth,cw=(W-62)/V.n;
+   if(s.mode===1&&e.touches.length===1){var dx=e.touches[0].clientX-s.x;if(Math.abs(dx)>5)s.mv=1;if(s.mv){V.first=s.f-dx/cw;V.clamp();V.paint();if(V.first<2)V.extend(-1);else if(V.first+V.n>V.C.length-2)V.extend(1)}}
+   else if(s.mode===2&&e.touches.length>=2){var d=dist(e);if(d>10){var c=s.f+s.n/2;V.n=s.n*s.d/d;V.clamp();V.first=c-V.n/2;V.clamp();V.paint()}}},{passive:false});
+  cv.addEventListener('touchend',function(e){e.preventDefault();
+   if(s.mode===1&&!s.mv&&e.changedTouches.length){var r=cv.getBoundingClientRect();V.tap(e.changedTouches[0].clientX-r.left,e.changedTouches[0].clientY-r.top)}
+   if(e.touches.length===0)s.mode=0;else if(e.touches.length===1){s.mode=1;s.x=e.touches[0].clientX;s.f=V.first;s.mv=1}},{passive:false})};
+ V.card=function(i){
+  var x=V.T[i],st=x.state,skip=(st==='skipped'||st==='failed'||st==='sent'),win=x.pl>=0,cls=skip?'':(x.open?'':(win?'win':'loss'));
+  var lab=x.why||(st==='closed'?'Closed':st==='open'?'Open':st==='sent'?'Sending':st==='failed'?'Failed':'Skipped');
+  var right=skip?'<span class="mut">'+(st==='failed'?'Failed':st==='sent'?'Sending':'Skipped')+'</span>':'<span class="pl '+(win?'g':'r')+'">'+(x.pl>=0?'+':'')+f2(x.pl)+' $</span>';
+  var h='<div class="card '+cls+'" id="'+p+'_c'+i+'" onclick="'+G+'.pickList('+i+')"><div class="r1"><b>#'+(i+1)+' '+(x.buy?'BUY':'SELL')+' '+f2(x.en)+(x.ex>0&&!x.open?' &#8594; '+f2(x.ex):'')+'</b>'+right+'</div>';
+  h+='<div class="mut">'+esc(lab)+(x.t1>0&&x.t0>0&&!skip?' - held '+dur(Math.max(0,Math.round((x.t1-x.t0)/60))):'')+(x.open?' - open':'')+'</div>';
+  h+='<div class="mut">Opened '+new Date(x.t0*1000).toLocaleString()+(x.t1>0?'<br>Closed '+new Date(x.t1*1000).toLocaleString():'')+'</div>';
+  if(!skip)h+='<div class="mut">'+(x.sl>0?'First/current stop '+f2(x.sl):'')+(x.tp>0?'  Target '+f2(x.tp):(x.sl>0?'  no fixed target':''))+'</div>';
+  if(x.note)h+='<div class="mut">'+esc(x.note)+'</div>';
+  if(x.open&&x.id&&V.mode==='live')h+='<button class="sm" style="margin-top:6px" onclick="event.stopPropagation();openTW('+x.id+')">Open trade window</button>';
+  return h+'</div>'};
+ V.list=function(cid,mid,keep){
+  V.cid=cid;V.mid=mid;var want=keep?Math.max(30,V.shown):30;V.shown=0;
+  var el=$(cid);if(!el)return;el.innerHTML='';V.page(want)};
+ V.page=function(k){
+  k=(typeof k==='number')?k:30;
+  var el=$(V.cid);if(!el)return;
+  var end=V.T.length-V.shown,beg=Math.max(0,end-k),h='',i;
+  for(i=end-1;i>=beg;i--)h+=V.card(i);
+  if(h)el.insertAdjacentHTML('beforeend',h);
+  V.shown+=end-beg;
+  if(!V.T.length)el.innerHTML='<div class="mut c">No trades yet</div>';
+  var m=$(V.mid);if(m){var left=V.T.length-V.shown;m.style.display=left>0?'block':'none';m.textContent='Show more ('+left+' left)'}
+  if(V.sel>=0)V.mark()};
+ V.mark=function(){
+  var el=$(V.cid);if(!el)return;
+  var o=el.querySelectorAll('.card.sel');for(var j=0;j<o.length;j++)o[j].className=o[j].className.replace(' sel','');
+  var c=$(p+'_c'+V.sel);if(c&&c.className.indexOf(' sel')<0)c.className+=' sel'};
+ return V}
+
+/* ---------------- Apply strategy, Bots tab, bot view (update 15) ---------------- */
+var applyMode=false,sFrom='list',bvK=null,bvSig='',bvTick=0;
+var BV=Vw('bv','BV','live'),TV=Vw('tv','TV','test');
+function apBest(k){var ok=SD[k].tfs,b=ok[0];ok.forEach(function(t){if(Math.abs(t-gran)<Math.abs(b-gran))b=t});return ok.indexOf(gran)>=0?gran:b}
+function apOpen(){
+ $('ap_t').textContent='Apply strategy';
+ $('ap_h').textContent='Chart: '+symName(sym)+' '+tfName(gran)+'. Pick a strategy. It starts with this time frame where it can run.';
+ $('ap_l').innerHTML=T_ST.map(function(t){
+  var k=t[0],d=SD[k],ok=d.tfs.indexOf(gran)>=0,mk=d.syms?symName(sym):symName(Bot.symOf(k)),sh=d.desc.split('. ')[0];
+  if(sh.length>110)sh=sh.slice(0,107)+'...';
+  return '<div class="sc" style="margin-bottom:10px" onclick="apPick(\''+k+'\')"><div><b>'+esc(d.name)+'</b>'+(Bot.running()&&isLive(k)?' <span class="g">running</span>':'')+'<div class="mut">'+esc(sh)+'</div><div class="mut">Market: '+esc(mk)+' | Time frame: '+tfName(apBest(k))+(ok?'':' (cannot run on '+tfName(gran)+')')+'</div></div><div class="mut">&#8250;</div></div>'}).join('');
+ $('ap').style.display='block';$('ap').scrollTop=0}
+function apClose(){$('ap').style.display='none'}
+function apPick(k){apClose();tab('bot');openStrat(k,'chart')}
+function runBot(){
+ if(!(parseFloat($('s_stake').value)>0)||!(parseFloat($('s_mult').value)>0)){toast('Type a stake and a multiplier first',true);return}
+ saveAll();
+ var k=cur;Bot.setStrat(true);applyMode=false;
+ if(!acct||acct.account_type!=='demo')toast('Bot is on, but pick the Demo account in Accounts for auto trades. Until then it only shows signals.',true);
+ else toast(SD[k].name+' is running');
+ setTimeout(function(){openBot(k)},500)}
+function botTog(k){var on=!(Bot.running()&&isLive(k));Bot.setCur(k);Bot.setStrat(on);setTimeout(ref,600)}
+function botCard(k,a){
+ var d=SD[k],live=Bot.running()&&isLive(k),s=stK(k),fresh=!!(s.ts&&(Date.now()-s.ts<180000)),n=0,net=0,op=0;
+ a.forEach(function(x){if(tradeSid(x)!==k)return;if(x.state==='closed'){n++;net+=x.profit||0}else if(x.state==='open')op++});
+ var line=live?('On - '+(fresh?(STG[s.stage]||'waiting'):'checking...')):'Off';
+ return '<div class="sc" style="margin-bottom:10px" onclick="openBot(\''+k+'\')"><div><b>'+esc(d.name)+'</b><div class="mut">'+esc(symName(Bot.symOf(k)))+' - '+tfName(Bot.tfOf(k))+'</div><div class="mut">'+line+'</div><div class="mut">'+n+' closed'+(op?', '+op+' open':'')+' - net '+(net>=0?'+':'')+net.toFixed(2)+' $</div></div><div class="sw'+(live?' on':'')+'" onclick="event.stopPropagation();botTog(\''+k+'\')"><i></i></div></div>'}
+function renderBots(){
+ var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
+ var on=[],off=[];
+ T_ST.forEach(function(t){var k=t[0];if(Bot.running()&&isLive(k))on.push(k);else if(a.some(function(x){return tradeSid(x)===k}))off.push(k)});
+ $('bl_on').innerHTML=on.length?on.map(function(k){return botCard(k,a)}).join(''):'<div class="mut c">No active bots. Open the Chart tab, choose a time frame and tap Apply strategy.</div>';
+ $('bl_off').innerHTML=off.length?off.map(function(k){return botCard(k,a)}).join(''):'<div class="mut c">None</div>'}
+function openBot(k){
+ sview='bv';cur=k;bvK=k;Bot.setCur(k);
+ var sy=Bot.symOf(k),tf=Bot.tfOf(k);
+ BV.init(sy,tf);
+ $('bv_chart').innerHTML=BV.html();BV.bind();
+ $('bv_title').textContent=SD[k].name+' - '+symName(sy)+' '+tfName(tf);
+ bvSig='';bvTick=0;
+ ref();bvLoad(true);
+ setTimeout(function(){BV.paint()},60);window.scrollTo(0,0)}
+function backBots(){sview='list';ref()}
+function bvSettings(){openStrat(bvK,'bv')}
+function bvTog(){botTog(bvK)}
+function bvLoad(first){if(twId||!bvK)return;Bot.tcandles(BV.sym,BV.tf,first?3000:60)}
+function bvTc(m){
+ var e=m.echo_req||{};
+ if(e.ticks_history&&e.ticks_history!==BV.sym)return;
+ if(e.granularity&&+e.granularity!==BV.tf)return;
+ if(!m||m.error||!m.candles){if(!BV.C.length){BV.msg='Chart data: '+((m&&m.error&&m.error.message)||'not received. Check the connection.');BV.paint()}return}
+ BV.live(m.candles.map(function(k){return{t:+k.epoch,o:+k.open,h:+k.high,l:+k.low,c:+k.close}}))}
+function bvTrades(k){
+ var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
+ var out=[];
+ a.forEach(function(x){
+  if(tradeSid(x)!==k)return;
+  var st=x.state,buy=x.side==='BUY',en=Number(x.entry)||0,pl=(x.profit!==undefined)?Number(x.profit):0,sm=(Number(x.stake)||0)*(Number(x.mult)||0),ex=0;
+  if(st==='closed'&&sm>0&&en>0)ex=en*(1+(buy?1:-1)*pl/sm);
+  out.push({buy:buy,t0:x.openT||x.t,t1:st==='closed'?(x.closeT||0):0,en:en,ex:ex,sl:Number(x.vsl)>0?Number(x.vsl):(Number(x.sl)||0),tp:Number(x.tp)||0,pl:pl,state:st,open:st==='open',draw:(st==='closed'||st==='open'),why:'',note:x.note||'',id:x.id})});
+ return out}
+function bvStats(){
+ var n=0,w=0,net=0,op=0;
+ BV.T.forEach(function(x){if(x.state==='closed'){n++;if(x.pl>0)w++;net+=x.pl}else if(x.open)op++});
+ $('bv_stats').innerHTML=tStat('Closed trades',n+(op?' (+'+op+' open)':''))+tStat('Win rate',n?(100*w/n).toFixed(1)+' %':'-')+tStat('Net profit',(net>=0?'+':'')+net.toFixed(2)+' $',net>=0?'g':'r')+tStat('Wins / losses',w+' / '+(n-w))}
+function bvRefresh(){
+ var k=bvK;if(!k)return;
+ var r=Bot.running(),s=stK(k),fresh=!!(s.ts&&(Date.now()-s.ts<180000)),mine=r&&isLive(k);
+ var stage=!mine?'off':(!fresh?'check':(s.stage||'waiting'));
+ $('bv_sw').className='sw'+(mine?' on':'');$('bv_onl').textContent=mine?'ON':'OFF';
+ $('bv_stage').className='stg '+(mine?stage:'');
+ $('bv_stage').textContent=!mine?'OFF - turn the switch on to run this bot':(stage==='check'?'Checking the market...':(STG[stage]||'WAITING'));
+ $('bv_info').textContent=mine&&fresh?(s.info||''):'';
+ $('bv_err').textContent=mine?(Bot.errOf(k)||s.serr||''):'';
+ var dp=s.dayPnl||0;$('bv_day').textContent=(r&&s.ts)?('Today, all bots together: '+(dp>=0?'+':'')+dp.toFixed(2)+' $ (one shared daily loss limit)'):'';
+ var raw=Bot.trades();
+ if(raw!==bvSig){bvSig=raw;BV.setTrades(bvTrades(k));bvStats();BV.list('bv_list','bv_more',true);BV.paint()}
+ bvTick++;if(bvTick%7===0)bvLoad(false)}
+function tvTrades(r){return (r.tl||[]).map(function(x){return {buy:x[2]>0,t0:x[0],t1:x[1],en:x[3],ex:x[4],sl:x[5],tp:x[6],pl:x[7],state:'closed',open:false,draw:true,why:(r.reasons&&r.reasons[x[8]])||'',note:''}})}
 
 (function init(){
  var v;
