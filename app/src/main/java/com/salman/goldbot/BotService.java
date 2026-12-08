@@ -526,6 +526,11 @@ public class BotService extends Service {
             if (fire) P.edit().putLong("lastT", ep).apply();
         }
         manageGen(lid, o, h, l, c, ea, L, curPx);
+        if (fire && P.getBoolean(bs + "_rev", false)) {   // update 17: Reverse Logic of this strategy - BUY becomes SELL and SELL becomes BUY, stop on the other side of the entry
+            buy = !buy;
+            sl = 2 * entry - sl;
+            tp = 2 * entry - tp;
+        }
         String side = buy ? "BUY" : "SELL";
         if (fire) {
             String msg = side + " @ " + f(entry) + "  SL " + f(sl) + ((neu && Ea.isEa(bs)) ? "" : "  TP " + f(tp)) + "  (" + Strat.tfName(tf) + ")";

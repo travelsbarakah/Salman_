@@ -131,6 +131,10 @@ public class Tester {
                 String ks = o.optString("k", ""), ms = o.optString("m", "");   // update 16: stake and multiplier of the bot being tested
                 if (dd(ks, 0) > 0) { j.ov.edit().putString("stake", ks); j.spec.put("k", ks); }
                 if (dd(ms, 0) > 0) { j.ov.edit().putString("mult", ms); j.spec.put("m", ms); }
+                if (o.has("rev")) {   // update 17: Reverse Logic changed on the Test card (test only)
+                    boolean rv = o.optInt("rev", 0) == 1;
+                    if (rv != sp.getBoolean(j.sid + "_rev", false)) { j.ov.edit().putBoolean(j.sid + "_rev", rv); j.spec.put("rev", rv ? 1 : 0); j.custom = true; }
+                }
                 String fon = o.optString("fon", "");
                 if (fon.length() > 0 && Ea.isNew(j.sid)) {
                     j.ov.edit().putString(j.sid + "_fon", fon);
@@ -251,6 +255,7 @@ public class Tester {
         int kas = Sk.hour(sp, "sk_as", 0), kae = Sk.hour(sp, "sk_ae", 7), ksh = Sk.hour(sp, "sk_sh", 7), keh = Sk.hour(sp, "sk_eh", 11);
         double kbuf = Sk.num(sp, "sk_buf", 0.25);
         Ea.P p = neu ? Ea.params(sp, sid) : null;
+        boolean rev = sp.getBoolean(sid + "_rev", false);   // update 17: Reverse Logic
         int maxOpen = (neu && p.max > 0) ? p.max : Integer.MAX_VALUE;   // 0 = no limit
 
         int n = d.n;
@@ -352,6 +357,7 @@ public class Tester {
                 if (sk) tradedDays.add(day);
             }
             signals++;
+            if (rev) { buy = !buy; sl = 2 * entry - sl; }
             double raw = stake * mult * Math.abs(entry - sl) / entry;
             double slUsd;
             if (neu) slUsd = own ? Ea.safeUsd(sid, stake, mult, entry, sl) : Math.min(r2(stake * Ea.CAP), r2(raw));
@@ -460,6 +466,7 @@ public class Tester {
         // settings used (text lines) and the flags that were switched off
         JSONArray set = new JSONArray();
         set.put("Stake $" + fn(stake) + ", multiplier x" + fn(mult));
+        if (rev) set.put("Reverse Logic: ON (every BUY signal traded as SELL and every SELL as BUY)");
         set.put(lim > 0 ? "Daily loss limit $" + fn(lim) : "Daily loss limit: none");
         if (neu) {
             set.put("ADX minimum " + fn(p.adx) + (en[Ea.ADX] ? "" : " (ADX flag switched off)"));

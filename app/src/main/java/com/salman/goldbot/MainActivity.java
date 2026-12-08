@@ -243,6 +243,12 @@ public class MainActivity extends Activity {
             if (!(m.equals("own") || m.equals("r12") || m.equals("trail") || m.equals("c3"))) return;
             Bots.prefs(sp, id).edit().putString(Bots.base(id) + "_ex", m).apply();
         }
+        // Reverse Logic of one strategy / bot (update 17): BUY becomes SELL and SELL becomes BUY
+        @JavascriptInterface public boolean revOf(String id) { String x = BotService.validId(id) ? id : "ea"; return Bots.prefs(sp, x).getBoolean(Bots.base(x) + "_rev", false); }
+        @JavascriptInterface public void setRevOf(String id, boolean on) {
+            if (!BotService.validId(id)) return;
+            Bots.prefs(sp, id).edit().putBoolean(Bots.base(id) + "_rev", on).apply();
+        }
         // saved settings of any strategy (the Test page starts its own copies from these)
         @JavascriptInterface public String cfgOf(String id, int tf) { return BotService.validId(id) ? Cfg.load(Bots.prefs(sp, id), Bots.base(id), tf) : ",,,,"; }
         @JavascriptInterface public String fonOf(String id) {
