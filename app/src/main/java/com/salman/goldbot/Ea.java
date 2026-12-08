@@ -14,6 +14,10 @@ public class Ea {
     static final String SB = "sb", SN = "sn", BB = "bb";
     // update 12: six more strategies. Their own exit is the stop plus a 1:2 target (held by Deriv)
     static final String RS = "rs", ST = "st", DN = "dn", MC = "mc", PA = "pa", BR = "br";
+    // update 16: the TradingView script "Breakout Entry/Exit v2 Strict"
+    static final String BO = "bo";
+    static final double BO_SQ = 5.0, BO_BODY = 0.6, BO_BUF = 0.1, BO_STRONG = 0.7;
+    static final int BO_COOL = 15, BO_HTF = 900, BO_HLEN = 50;
     static final String GOLD = "frxXAUUSD", BTC = "cryBTCUSD", ETH = "cryETHUSD";   // ETH symbol is a GUESS (update 13)
     static final int NF = 3, ADX = 2, WARM = 60;
     static final double PT = 0.01;          // GUESS: one MT5 point = 0.01 price units on gold and Bitcoin
@@ -23,7 +27,7 @@ public class Ea {
 
     static boolean isEa(String id) { return SB.equals(id) || SN.equals(id) || BB.equals(id); }
 
-    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id); }
+    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id) || BO.equals(id); }
 
     /** true for every strategy that runs through this class (the 3 EA ones and the 6 added in update 12) */
     static boolean isNew(String id) { return isEa(id) || isStd(id); }
@@ -35,6 +39,7 @@ public class Ea {
         if (MC.equals(id)) return "MACD Cross (EMA200)";
         if (PA.equals(id)) return "Engulfing / Pin Bar S-R";
         if (BR.equals(id)) return "BB Reclaim + Trend";
+        if (BO.equals(id)) return "Breakout v2 Strict";
         return SB.equals(id) ? "Strict_1_Min_BTC" : SN.equals(id) ? "Sniper" : "BB_BuySell_EA_v2";
     }
 
@@ -86,11 +91,11 @@ public class Ea {
     // ------------------------------------------------------------ settings of the six strategies added in update 12
 
     static double defP3(String id) {
-        return RS.equals(id) ? 30 : ST.equals(id) ? 10 : DN.equals(id) ? 20 : MC.equals(id) ? 5 : PA.equals(id) ? 20 : 0;
+        return RS.equals(id) ? 30 : ST.equals(id) ? 10 : DN.equals(id) ? 20 : MC.equals(id) ? 5 : PA.equals(id) ? 20 : BO.equals(id) ? 30 : 0;
     }
 
     static double defP4(String id) {
-        return RS.equals(id) ? 0.5 : ST.equals(id) ? 3 : DN.equals(id) ? 2 : MC.equals(id) ? 0.5 : PA.equals(id) ? 0.5 : 8;
+        return RS.equals(id) ? 0.5 : ST.equals(id) ? 3 : DN.equals(id) ? 2 : MC.equals(id) ? 0.5 : PA.equals(id) ? 0.5 : BO.equals(id) ? 1.5 : 8;
     }
 
     static double cleanP3(String id, double v) {
@@ -99,6 +104,7 @@ public class Ea {
         if (DN.equals(id)) return Math.max(2, Math.min(200, Math.rint(v)));
         if (MC.equals(id)) return Math.max(1, Math.min(50, Math.rint(v)));
         if (PA.equals(id)) return Math.max(3, Math.min(200, Math.rint(v)));
+        if (BO.equals(id)) return Math.max(2, Math.min(200, Math.rint(v)));
         return v >= 0.5 ? 1 : 0;       // BR: 1 = wait for the trend to flip after the signal
     }
 
@@ -106,6 +112,7 @@ public class Ea {
         if (RS.equals(id) || MC.equals(id) || PA.equals(id)) return Math.max(0, Math.min(5, v));
         if (ST.equals(id)) return Math.max(0.5, Math.min(10, v));
         if (DN.equals(id)) return Math.max(0.1, Math.min(10, v));
+        if (BO.equals(id)) return Math.max(0.5, Math.min(10, v));
         return Math.max(1, Math.min(20, v));   // BR: trend bandwidth
     }
 
@@ -114,6 +121,10 @@ public class Ea {
 
     /** how many closed candles the live engine must fetch (BB Reclaim needs a long run for its trend line) */
     static int liveCount(String id, P p, int tf) {
+        if (BO.equals(id)) {
+            int T = Math.max(BO_HTF, tf);
+            return Math.max(500, Math.min(5000, (BO_HLEN + 12) * (T / tf) + (int) p.p3 + 60));
+        }
         if (!BR.equals(id)) return 500;
         int T = Math.max((int) p.p5 * 60, tf);
         int K = (int) Math.ceil(4 * p.p4) + 1;
@@ -128,6 +139,7 @@ public class Ea {
         if (DN.equals(id)) return "Channel " + (int) p.p3 + " candles, stop " + fn(p.p4) + " x ATR";
         if (MC.equals(id)) return "MACD 12/26/9, stop behind the last " + (int) p.p3 + " candles plus " + fn(p.p4) + " x ATR";
         if (PA.equals(id)) return "Support / resistance over " + (int) p.p3 + " candles, stop buffer " + fn(p.p4) + " x ATR";
+        if (BO.equals(id)) return "Breakout of the " + (int) p.p3 + " candle high or low (buffer 0.1 x ATR), candle body at least 0.6 x ATR, close in the outer 30 % of the candle, range under 5 x ATR, price on the right side of EMA50 and of the 15 min EMA50, at least 15 candles since the last signal, stop " + fn(p.p4) + " x ATR (take profit 1:2 from the exit choice)";
         return (p.p3 >= 0.5 ? "Waits for the trend to flip after the signal" : "Trades at once when the trend agrees") + ", trend bandwidth " + fn(p.p4) + ", trend time frame " + fn(p.p5) + " min (at least the chart time frame)";
     }
 
@@ -149,6 +161,8 @@ public class Ea {
         int[] brT;
         double brBw = -1;
         int brTm = -1;
+        // Breakout v2 Strict: close and EMA of the last finished 15 minute bar, for every candle (NaN = not known yet)
+        double[] boHc, boHe;
     }
 
     static Ctx ctx(Strat.Ind x) { return ctx(x, null, 60); }
@@ -244,8 +258,36 @@ public class Ea {
         k.brTm = tmin;
     }
 
+    /** Breakout v2 Strict: the close and the EMA(50) of the 15 minute bar that finished before each candle (like request.security with lookahead on and [1]). */
+    static void ensureBo(Ctx k) {
+        if (k.boHc != null) return;
+        int n = k.x.n;
+        long[] ep = k.ep;
+        int T = Math.max(BO_HTF, k.tf);
+        double[] bc = new double[n + 1];
+        int[] bi = new int[n];
+        int b = -1;
+        long last = Long.MIN_VALUE;
+        for (int i = 0; i < n; i++) {
+            long bk = ep == null ? i : ep[i] / T;
+            if (bk != last) { b++; last = bk; }
+            bc[b] = k.x.c[i];
+            bi[i] = b;
+        }
+        double[] cl = new double[b + 1];
+        for (int q = 0; q <= b; q++) cl[q] = bc[q];
+        double[] em = Strat.ema(cl, BO_HLEN);
+        k.boHc = new double[n];
+        k.boHe = new double[n];
+        for (int i = 0; i < n; i++) {
+            int pb = bi[i] - 1;
+            if (pb >= 1) { k.boHc[i] = cl[pb]; k.boHe[i] = em[pb]; } else { k.boHc[i] = Double.NaN; k.boHe[i] = Double.NaN; }
+        }
+    }
+
     /** signal memory (armed set-ups, swings), rebuilt by replaying candles */
     static class St {
+        int lastSig = -1000;    // Breakout v2 Strict: candle number of the last signal
         boolean bArm, sArm, sellF, buyF;
         int armed;              // BB Reclaim: 1 buy waiting for the trend, -1 sell waiting, 0 none
         double bH, sL, swH, swL;
@@ -395,6 +437,31 @@ public class Ea {
                 r.nm[1] = r.buy ? "Bullish engulfing or hammer candle" : "Bearish engulfing or shooting star candle";
                 r.dt[1] = (r.buy ? (bullEng ? "engulfing" : bullPin ? "hammer" : "no pattern") : (bearEng ? "engulfing" : bearPin ? "shooting star" : "no pattern"));
                 r.sl = r.buy ? Math.min(l[i], l[i - 1]) - p.p4 * atr : Math.max(h[i], h[i - 1]) + p.p4 * atr;
+            } else if (BO.equals(id)) {
+                // BO: Breakout Entry/Exit v2 Strict (TradingView). The entry rules only; stop and target come from the exit choice.
+                ensureBo(k);
+                int N = (int) p.p3;
+                double atrP = x.atr[i - 1], e50 = x.E50[i];
+                double hh = -1e18, ll = 1e18;
+                for (int q = i - N; q < i; q++) { if (q < 0) continue; hh = Math.max(hh, h[q]); ll = Math.min(ll, l[q]); }
+                double rg = h[i] - l[i];
+                boolean squeeze = (hh - ll) <= BO_SQ * atrP;
+                boolean bodyOk = Math.abs(c[i] - o[i]) >= BO_BODY * atr;
+                boolean cool = i - st.lastSig >= BO_COOL;
+                double hc = k.boHc[i], he = k.boHe[i];
+                boolean upT = hc > he && c[i] > e50, dnT = hc < he && c[i] < e50;
+                double bLv = hh + BO_BUF * atr, sLv = ll - BO_BUF * atr;
+                boolean strongB = rg > 0 && c[i] >= l[i] + BO_STRONG * rg, strongS = rg > 0 && c[i] <= h[i] - BO_STRONG * rg;
+                boolean bu = c[i] > bLv && c[i] > o[i] && bodyOk && squeeze && strongB && cool;
+                boolean sdn = c[i] < sLv && c[i] < o[i] && bodyOk && squeeze && strongS && cool;
+                r.buy = (bu && upT) ? true : (sdn && dnT) ? false : bu ? true : sdn ? false : upT ? true : dnT ? false : c[i] > e50;
+                a = r.buy ? upT : dnT;
+                b = r.buy ? bu : sdn;
+                r.nm[0] = r.buy ? "Trend agrees: price above EMA50 and the 15 min trend is up" : "Trend agrees: price below EMA50 and the 15 min trend is down";
+                r.dt[0] = Double.isNaN(hc) ? "15 min trend not known yet" : "close " + f(c[i]) + "  EMA50 " + f(e50) + "  15 min close " + f(hc) + " vs its EMA50 " + f(he);
+                r.nm[1] = r.buy ? "Strong close above the " + N + " candle high" : "Strong close below the " + N + " candle low";
+                r.dt[1] = "level " + f(r.buy ? bLv : sLv) + "  close " + f(c[i]) + "  range " + (squeeze ? "tight" : "too wide") + "  body " + (bodyOk ? "ok" : "small") + "  close position " + ((r.buy ? strongB : strongS) ? "ok" : "weak") + "  cool-down " + (cool ? "ok" : "waiting");
+                r.sl = r.buy ? c[i] - p.p4 * atr : c[i] + p.p4 * atr;
             } else {
                 // BR: BB Reclaim + Trend Filter (TradingView indicator by T4Dreamer), Bollinger 20 / 1.5
                 ensureBr(k, p.p4, (int) p.p5);
@@ -434,6 +501,7 @@ public class Ea {
         if (r.fire) {
             if (SB.equals(id)) { if (r.buy) st.bArm = false; else st.sArm = false; }
             if (SN.equals(id)) { if (r.buy) st.buyF = true; else st.sellF = true; }
+            if (BO.equals(id)) st.lastSig = i;
         }
         // Sniper: the swing is confirmed when the candle closes, after any touch during that candle
         if (SN.equals(id)) swings(k, i, (int) p.p3, st);

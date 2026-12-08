@@ -146,7 +146,8 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
   <div class="mut c" id="bv_info"></div>
   <div class="err" id="bv_err"></div>
   <div id="bv_chart"></div>
-  <div class="two" style="margin-top:8px"><button class="bn" style="font-size:15px;padding:11px" onclick="bvSettings()">Settings</button><button class="bg" style="font-size:15px;padding:11px" onclick="testPick(cur)">Test on past data</button></div>
+  <div class="two" style="margin-top:8px"><button class="bn" style="font-size:15px;padding:11px" onclick="bvSettings()">Settings</button><button class="bg" style="font-size:15px;padding:11px" onclick="testPickBot(bvK)">Test on past data</button></div>
+  <div class="two" style="margin-top:6px"><button class="bn" style="font-size:15px;padding:11px" onclick="bvDup()">Duplicate bot</button><button class="bn" id="bv_del" style="display:none;font-size:15px;padding:11px;color:#f85149" onclick="bvDel()">Delete bot</button></div>
   <div class="grid" id="bv_stats"></div>
   <div class="mut" id="bv_day" style="margin-bottom:6px"></div>
   <h3>Trade history - this bot only</h3>
@@ -434,6 +435,10 @@ function credState(){var c={};try{c=JSON.parse(Bot.creds())}catch(e){}
 
 var sview='list',cur='ea';
 var STFS=[[60,'M1'],[300,'M5'],[900,'M15'],[1800,'M30'],[3600,'H1']];
+function baseOf(k){var p=String(k).indexOf('#');return p<0?String(k):String(k).slice(0,p)}
+function numOf(k){var p=String(k).indexOf('#');return p<0?1:(parseInt(String(k).slice(p+1),10)||1)}
+function sd(k){return SD[baseOf(k)]}
+function botName(k){var d=sd(k);return (d?d.name:k)+(numOf(k)>1?' #'+numOf(k):'')}
 var SD={
  ea:{name:'EMA + ADX Gold',tfs:[60,300,900,1800,3600],desc:'Trend and momentum entries with EMA and ADX. Risk 1 to make 2.',
   fl:['Trend (EMA50 vs EMA200)','ADX above minimum','ADX is rising','Buyers / sellers stronger (DI)','Price crosses EMA20','Candle colour','Inside session hours','ATR above minimum','Only one trade per candle'],
@@ -480,28 +485,28 @@ var SD={
 };
 function stJ(){var s={};try{s=JSON.parse(Bot.state())}catch(e){}return s}
 function tfName(g){for(var i=0;i<STFS.length;i++)if(STFS[i][0]===g)return STFS[i][1];return g+'s'}
-function openStrat(k,from){sFrom=from||'list';applyMode=(sFrom==='chart');sview='det';cur=k;Bot.setCur(k);if(applyMode){Bot.setTf(apBest(k));if(SD[k].syms)Bot.setSym(sym)}var c=Bot.stratCfg().split(',');$('s_stake').value=c[0]||'10';$('s_mult').value=c[1]||ls('mult')||'100';$('s_lim').value=c[2]||'30';
- $('s_title').textContent=SD[k].name;$('s_desc').textContent=SD[k].desc;loadTfCfg();tfChips();exChips();ref()}
-function backStrat(){if(sFrom==='chart'){applyMode=false;sview='list';tab('trade');return}if(sFrom==='bv'){openBot(cur);return}sview='list';ref()}
+function openStrat(k,from){sFrom=from||'list';applyMode=(sFrom==='chart'||sFrom==='dup');sview='det';cur=k;Bot.setCur(k);if(sFrom==='chart'){Bot.setTf(apBest(k));if(sd(k).syms)Bot.setSym(sym)}var c=Bot.stratCfg().split(',');$('s_stake').value=c[0]||'10';$('s_mult').value=c[1]||ls('mult')||'100';$('s_lim').value=c[2]||'30';
+ $('s_title').textContent=botName(k);$('s_desc').textContent=sd(k).desc;loadTfCfg();tfChips();exChips();ref()}
+function backStrat(){if(applyNew){var nn=applyNew;applyNew=null;if(!(Bot.running()&&isLive(nn)))Bot.delBot(nn)}if(sFrom==='chart'){applyMode=false;sview='list';tab('trade');return}if(sFrom==='dup'){applyMode=false;openBot(dupSrc);return}if(sFrom==='bv'){openBot(cur);return}sview='list';ref()}
 function saveAll(){Bot.stratSave($('s_stake').value,$('s_mult').value,$('s_lim').value);Bot.tfSave($('s_adx').value,$('s_atr').value,$('s_sh').value,$('s_eh').value,$('s_x5').value)}
 function saveStrat(){saveAll();toast('Saved')}
 function tfChips(){
- var g=Bot.tf(),ok=SD[cur].tfs;
+ var g=Bot.tf(),ok=sd(cur).tfs;
  $('s_tfs').innerHTML=STFS.filter(function(t){return ok.indexOf(t[0])>=0}).map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickStf('+t[0]+')">'+t[1]+'</div>'}).join('');
 }
-function loadTfCfg(){var c=Bot.tfCfg().split(','),L=SD[cur].lab,nb=SD[cur].nb||4;
+function loadTfCfg(){var c=Bot.tfCfg().split(','),L=sd(cur).lab,nb=sd(cur).nb||4;
  ['s_adx','s_atr','s_sh','s_eh','s_x5'].forEach(function(id,i){$(id).value=c[i]||''});
  ['s_l1','s_l2','s_l3','s_l4','s_l5'].forEach(function(id,i){$(id).textContent=L[i]});
  ['s_adx','s_atr','s_sh','s_eh'].forEach(function(id,i){$(id).parentNode.style.display=i<nb?'block':'none'});
- $('s_rule').textContent=SD[cur].rule||'Stop loss and take profit follow the strategy: risk 1 to make 2.';
- $('s_symw').style.display=SD[cur].syms?'block':'none';symChips();
- $('s_x5w').style.display=(cur==='sk'||cur==='br')?'block':'none';
- $('s_tfl').textContent='Settings for '+SD[cur].name+' ('+tfName(Bot.tf())+')'}
-function symChips(){if(!SD[cur].syms)return;var g=Bot.sym();$('s_syms').innerHTML=SYMS.map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickStratSym(\''+t[0]+'\')">'+t[1]+'</div>'}).join('')}
+ $('s_rule').textContent=sd(cur).rule||'Stop loss and take profit follow the strategy: risk 1 to make 2.';
+ $('s_symw').style.display=sd(cur).syms?'block':'none';symChips();
+ $('s_x5w').style.display=(baseOf(cur)==='sk'||baseOf(cur)==='br')?'block':'none';
+ $('s_tfl').textContent='Settings for '+botName(cur)+' ('+tfName(Bot.tf())+')'}
+function symChips(){if(!sd(cur).syms)return;var g=Bot.sym();$('s_syms').innerHTML=SYMS.map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickStratSym(\''+t[0]+'\')">'+t[1]+'</div>'}).join('')}
 function pickStratSym(sy){Bot.setSym(sy);symChips();ref()}
 function pickStf(g){Bot.setTf(g);loadTfCfg();tfChips();ref()}
 function togFlag(i){var on=Bot.flagsOn().charAt(i)==='1';Bot.setFlag(i,!on);ref()}
-function canTog(i){var t=SD[cur].tg;return t?t.indexOf(i)>=0:true}
+function canTog(i){var t=sd(cur).tg;return t?t.indexOf(i)>=0:true}
 function isLive(k){return (','+Bot.lives()+',').indexOf(','+k+',')>=0}
 function stK(k){var q={};try{q=JSON.parse(Bot.stateOf(k))}catch(e){}return q}
 function tradeSid(x){if(x.sid)return x.sid;if(x.ea)return x.ea;return x.s==='SK'?'sk':'ea'}
@@ -513,14 +518,14 @@ var LIVE_EX={own:"The EA's own exit rules: the app closes the trade (the phone m
  r12:"Stop loss from the strategy, take profit at 2 times the risk. Both are held by Deriv.",
  trail:"Stop loss from the strategy, then the app moves it behind the lowest low (buy) or highest high (sell) of the last 3 candles. It never moves back. No target. The phone must stay on.",
  c3:"Stop loss from the strategy (held by Deriv). The app closes the trade at the close after 3 candles in a row in your direction, only while in profit. The phone must stay on."};
-function exChips(){var m=Bot.exOf(cur),ea3=(cur==='sb'||cur==='sn'||cur==='bb');
+function exChips(){var m=Bot.exOf(cur),ea3=(['sb','sn','bb'].indexOf(baseOf(cur))>=0);
  $('s_exs').innerHTML=T_MODES.filter(function(t){return t[0]!=='own'||ea3}).map(function(t){return '<div class="chip'+(m===t[0]?' on':'')+'" onclick="pickEx(\''+t[0]+'\')">'+esc(t[1])+'</div>'}).join('');
  $('s_exh').textContent=LIVE_EX[m]||''}
 function pickEx(m){Bot.setEx(cur,m);exChips();toast('Exit logic saved. It is used for new trades.')}
 function clearTr(){ask('Clear the trade lists of all strategies?','Clear',function(){Bot.clearTrades();ref()})}
 var STG={waiting:'WAITING for all flags',signal:'SIGNAL FOUND',open:'TRADE OPEN',limit:'STOPPED: daily loss limit reached'};
 function ref(){
- if(!SD[cur])cur='ea';
+ if(!sd(cur))cur='ea';
  $('s_list').style.display=sview==='list'?'block':'none';$('s_det').style.display=sview==='det'?'block':'none';$('s_bv').style.display=sview==='bv'?'block':'none';
  if(sview==='list'){renderBots();return}
  if(sview==='bv'){bvRefresh();return}
@@ -537,7 +542,7 @@ function ref(){
  $('s_info').textContent=mine&&fresh?(s.info||''):'';
  $('s_note').textContent=mine?(s.note||''):'';
  var live=(mine&&fresh&&s.flags&&s.tf===Bot.tf())?s.flags:null,fon=Bot.flagsOn();
- $('s_flags').innerHTML=SD[cur].fl.map(function(nm,i){
+ $('s_flags').innerHTML=sd(cur).fl.map(function(nm,i){
   var on=fon.charAt(i)==='1',f=live?live[i]:null;
   var mk=!on?'<b class="mut">&#8211;</b>':(f?'<b class="'+(f.ok?'g':'r')+'">'+(f.ok?'&#10004;':'&#10008;')+'</b>':'<b class="mut">&#8226;</b>');
   var sub=!on?'switched off - not needed':(f?f.v:'');
@@ -608,7 +613,11 @@ function sv(){Bot.save($('a').value,$('b').value,parseInt($('c').value,10),parse
 function saveLim(){var v=$('s_dlim').value;if(v===''||isNaN(parseFloat(v))){toast('Type a number (0 = no limit)',true);return}Bot.setLim(v);toast('Daily loss limit saved')}
 
 /* ---------------- Test page (update 11) ---------------- */
-var T_ST=[['ea','EMA + ADX Gold'],['sk','SK'],['sb','Strict_1_Min_BTC'],['sn','Sniper'],['bb','BB_BuySell_EA_v2'],['rs','RSI Pullback (EMA200)'],['st','Supertrend'],['dn','Donchian Breakout'],['mc','MACD Cross (EMA200)'],['pa','Engulfing / Pin Bar S-R'],['br','BB Reclaim + Trend']];
+SD.bo={name:'Breakout v2 Strict',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: a multiple of ATR from the entry. Take profit: 1:2 (choose the exit below). Stop and target are held by Deriv; the stop is capped under the stake. NOT in the app: the TradingView trailing stop after 1R and the 30 candle time exit.',
+ desc:'Your TradingView script Breakout Entry/Exit v2 Strict. A BUY comes when a strong candle closes above the highest high of the last N candles (plus a small buffer) after a tight range, while price is above EMA50 and the 15 minute trend is up. A SELL is the mirror image.',
+ fl:['Trend agrees (EMA50 and 15 min trend)','Strong breakout candle','ADX above minimum'],
+ lab:['ADX minimum','Max trades at once (0 = no limit)','Breakout look back (candles)','Stop distance (x ATR)','']};
+var T_ST=[['ea','EMA + ADX Gold'],['sk','SK'],['sb','Strict_1_Min_BTC'],['sn','Sniper'],['bb','BB_BuySell_EA_v2'],['rs','RSI Pullback (EMA200)'],['st','Supertrend'],['dn','Donchian Breakout'],['mc','MACD Cross (EMA200)'],['pa','Engulfing / Pin Bar S-R'],['br','BB Reclaim + Trend'],['bo','Breakout v2 Strict']];
 var T_MODES=[['own',"Strategy's own"],['r12','1:2'],['trail','Trailing SL'],['c3','3 Candle']];
 var T_HINT={own:"EMA + ADX, SK and the six newer strategies (RSI, Supertrend, Donchian, MACD, Engulfing / Pin Bar, BB Reclaim) use their stop and a 1:2 target (same as 1:2). Strict_1_Min_BTC, Sniper and BB_BuySell_EA_v2 use their own EA exit rules.",
  r12:"Stop loss from the strategy, take profit at 2 times the risk.",
@@ -616,7 +625,7 @@ var T_HINT={own:"EMA + ADX, SK and the six newer strategies (RSI, Supertrend, Do
  c3:"Stop loss from the strategy. Exit at the close after 3 candles in a row in your direction, only while in profit."};
 var tSel={st:[],tfs:[300],modes:['own'],days:30,refresh:false,assets:[]};
 var T_AS=[['frxXAUUSD','Gold'],['cryBTCUSD','Bitcoin'],['cryETHUSD','Ethereum']];
-var tCfg={},tFon={},tDirty={};
+var tCfg={},tFon={},tDirty={},tBot={};
 var tview='list',tCur=null,tShown=0,tLastDone=-1,tWasRun=false;
 (function(){var o=null;try{o=JSON.parse(ls('t_sel')||'null')}catch(e){}
  if(o){if(o.st&&o.st.length)tSel.st=o.st.filter(function(x){return tName(x)!==''});if(o.tfs&&o.tfs.length)tSel.tfs=o.tfs;if(o.modes&&o.modes.length)tSel.modes=o.modes;if(o.days)tSel.days=o.days;if(o.assets)tSel.assets=o.assets.filter(function(x){return x==='frxXAUUSD'||x==='cryBTCUSD'||x==='cryETHUSD'})}})();
@@ -627,7 +636,7 @@ function tTog(a,v){var i=a.indexOf(v);if(i>=0)a.splice(i,1);else a.push(v)}
 function tCfgGet(id){if(!tCfg[id]){var c=Bot.cfgOf(id,id==='ea'?(tSel.tfs[0]||900):0).split(',');while(c.length<5)c.push('');tCfg[id]=c.slice(0,5)}return tCfg[id]}
 function tFonGet(id){if(tFon[id]===undefined)tFon[id]=Bot.fonOf(id);return tFon[id]}
 function tCfgSet(id,i,v){tCfgGet(id)[i]=v;tDirty[id]=1}
-function tResetCfg(id){delete tCfg[id];delete tFon[id];delete tDirty[id];testRender()}
+function tResetCfg(id){delete tCfg[id];delete tFon[id];delete tDirty[id];delete tBot[id];testRender()}
 function tTogAdx(id){var f=tFonGet(id).split('');f[2]=f[2]==='1'?'0':'1';tFon[id]=f.join('');tDirty[id]=1;testRender()}
 function tPickAs(a){tTog(tSel.assets,a);tSave();testRender()}
 function tJobs(){
@@ -637,7 +646,7 @@ function tJobs(){
   var md=m;if(s!=='sb'&&s!=='sn'&&s!=='bb'&&m==='own')md='r12';
   var key=s+'|'+tf+'|'+md+'|'+a;if(seen[key])return;seen[key]=1;
   var j={s:s,tf:tf,mode:md};if(a)j.a=a;
-  if(tDirty[s]){j.b=tCfgGet(s).slice(0);if(s!=='ea'&&s!=='sk')j.fon=tFonGet(s)}
+  if(tDirty[s]){j.b=tCfgGet(s).slice(0);if(s!=='ea'&&s!=='sk')j.fon=tFonGet(s);if(tBot[s]){j.k=tBot[s][0];j.m=tBot[s][1]}}
   jobs.push(j)})})})});
  return jobs;
 }
@@ -921,36 +930,44 @@ function Vw(p,G,mode){
  return V}
 
 /* ---------------- Apply strategy, Bots tab, bot view (update 15) ---------------- */
-var applyMode=false,sFrom='list',bvK=null,bvSig='',bvTick=0;
+var applyMode=false,sFrom='list',bvK=null,bvSig='',bvTick=0,applyNew=null,dupSrc=null;
 var BV=Vw('bv','BV','live'),TV=Vw('tv','TV','test');
-function apBest(k){var ok=SD[k].tfs,b=ok[0];ok.forEach(function(t){if(Math.abs(t-gran)<Math.abs(b-gran))b=t});return ok.indexOf(gran)>=0?gran:b}
+function botIds(b){var r=[b],reg=Bot.bots();if(reg)reg.split(',').forEach(function(x){if(x&&baseOf(x)===b)r.push(x)});return r}
+function hasTr(id){try{return JSON.parse(Bot.trades()).some(function(x){return tradeSid(x)===id})}catch(e){return false}}
+function apBest(k){var ok=sd(k).tfs,b=ok[0];ok.forEach(function(t){if(Math.abs(t-gran)<Math.abs(b-gran))b=t});return ok.indexOf(gran)>=0?gran:b}
 function apOpen(){
  $('ap_t').textContent='Apply strategy';
  $('ap_h').textContent='Chart: '+symName(sym)+' '+tfName(gran)+'. Pick a strategy. It starts with this time frame where it can run.';
  $('ap_l').innerHTML=T_ST.map(function(t){
-  var k=t[0],d=SD[k],ok=d.tfs.indexOf(gran)>=0,mk=d.syms?symName(sym):symName(Bot.symOf(k)),sh=d.desc.split('. ')[0];
+  var k=t[0],d=SD[k],ok=d.tfs.indexOf(gran)>=0,rn=botIds(k).filter(function(id){return Bot.running()&&isLive(id)}).length,mk=d.syms?symName(sym):symName(Bot.symOf(k)),sh=d.desc.split('. ')[0];
   if(sh.length>110)sh=sh.slice(0,107)+'...';
-  return '<div class="sc" style="margin-bottom:10px" onclick="apPick(\''+k+'\')"><div><b>'+esc(d.name)+'</b>'+(Bot.running()&&isLive(k)?' <span class="g">running</span>':'')+'<div class="mut">'+esc(sh)+'</div><div class="mut">Market: '+esc(mk)+' | Time frame: '+tfName(apBest(k))+(ok?'':' (cannot run on '+tfName(gran)+')')+'</div></div><div class="mut">&#8250;</div></div>'}).join('');
+  return '<div class="sc" style="margin-bottom:10px" onclick="apPick(\''+k+'\')"><div><b>'+esc(d.name)+'</b>'+(rn?' <span class="g">'+rn+' running</span>':'')+'<div class="mut">'+esc(sh)+'</div><div class="mut">Market: '+esc(mk)+' | Time frame: '+tfName(apBest(k))+(ok?'':' (cannot run on '+tfName(gran)+')')+'</div></div><div class="mut">&#8250;</div></div>'}).join('');
  $('ap').style.display='block';$('ap').scrollTop=0}
 function apClose(){$('ap').style.display='none'}
-function apPick(k){apClose();tab('bot');openStrat(k,'chart')}
+function apPick(b){
+ apClose();applyNew=null;
+ var id=b;
+ if(Bot.running()&&isLive(b)){
+  id='';botIds(b).forEach(function(x){if(!id&&!(Bot.running()&&isLive(x))&&!hasTr(x))id=x});
+  if(!id){id=Bot.newBot(b);if(!id){toast('This strategy already has 5 bots. Stop or delete one first.',true);return}applyNew=id}}
+ tab('bot');openStrat(id,'chart')}
 function runBot(){
  if(!(parseFloat($('s_stake').value)>0)||!(parseFloat($('s_mult').value)>0)){toast('Type a stake and a multiplier first',true);return}
  saveAll();
- var k=cur;Bot.setStrat(true);applyMode=false;
+ var k=cur;applyNew=null;Bot.setStrat(true);applyMode=false;
  if(!acct||acct.account_type!=='demo')toast('Bot is on, but pick the Demo account in Accounts for auto trades. Until then it only shows signals.',true);
- else toast(SD[k].name+' is running');
+ else toast(botName(k)+' is running');
  setTimeout(function(){openBot(k)},500)}
 function botTog(k){var on=!(Bot.running()&&isLive(k));Bot.setCur(k);Bot.setStrat(on);setTimeout(ref,600)}
 function botCard(k,a){
- var d=SD[k],live=Bot.running()&&isLive(k),s=stK(k),fresh=!!(s.ts&&(Date.now()-s.ts<180000)),n=0,net=0,op=0;
+ var live=Bot.running()&&isLive(k),s=stK(k),fresh=!!(s.ts&&(Date.now()-s.ts<180000)),n=0,net=0,op=0;
  a.forEach(function(x){if(tradeSid(x)!==k)return;if(x.state==='closed'){n++;net+=x.profit||0}else if(x.state==='open')op++});
  var line=live?('On - '+(fresh?(STG[s.stage]||'waiting'):'checking...')):'Off';
- return '<div class="sc" style="margin-bottom:10px" onclick="openBot(\''+k+'\')"><div><b>'+esc(d.name)+'</b><div class="mut">'+esc(symName(Bot.symOf(k)))+' - '+tfName(Bot.tfOf(k))+'</div><div class="mut">'+line+'</div><div class="mut">'+n+' closed'+(op?', '+op+' open':'')+' - net '+(net>=0?'+':'')+net.toFixed(2)+' $</div></div><div class="sw'+(live?' on':'')+'" onclick="event.stopPropagation();botTog(\''+k+'\')"><i></i></div></div>'}
+ return '<div class="sc" style="margin-bottom:10px" onclick="openBot(\''+k+'\')"><div><b>'+esc(botName(k))+'</b><div class="mut">'+esc(symName(Bot.symOf(k)))+' - '+tfName(Bot.tfOf(k))+'</div><div class="mut">'+line+'</div><div class="mut">'+n+' closed'+(op?', '+op+' open':'')+' - net '+(net>=0?'+':'')+net.toFixed(2)+' $</div></div><div class="sw'+(live?' on':'')+'" onclick="event.stopPropagation();botTog(\''+k+'\')"><i></i></div></div>'}
 function renderBots(){
  var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
  var on=[],off=[];
- T_ST.forEach(function(t){var k=t[0];if(Bot.running()&&isLive(k))on.push(k);else if(a.some(function(x){return tradeSid(x)===k}))off.push(k)});
+ T_ST.forEach(function(t){botIds(t[0]).forEach(function(k){if(Bot.running()&&isLive(k))on.push(k);else if(numOf(k)>1||a.some(function(x){return tradeSid(x)===k}))off.push(k)})});
  $('bl_on').innerHTML=on.length?on.map(function(k){return botCard(k,a)}).join(''):'<div class="mut c">No active bots. Open the Chart tab, choose a time frame and tap Apply strategy.</div>';
  $('bl_off').innerHTML=off.length?off.map(function(k){return botCard(k,a)}).join(''):'<div class="mut c">None</div>'}
 function openBot(k){
@@ -958,11 +975,20 @@ function openBot(k){
  var sy=Bot.symOf(k),tf=Bot.tfOf(k);
  BV.init(sy,tf);
  $('bv_chart').innerHTML=BV.html();BV.bind();
- $('bv_title').textContent=SD[k].name+' - '+symName(sy)+' '+tfName(tf);
+ $('bv_del').style.display=numOf(k)>1?'block':'none';
+ $('bv_title').textContent=botName(k)+' - '+symName(sy)+' '+tfName(tf);
  bvSig='';bvTick=0;
  ref();bvLoad(true);
  setTimeout(function(){BV.paint()},60);window.scrollTo(0,0)}
 function backBots(){sview='list';ref()}
+function bvDup(){var id=Bot.newBot(bvK);if(!id){toast('Most 5 bots of one strategy. Delete one first.',true);return}applyNew=id;dupSrc=bvK;openStrat(id,'dup')}
+function bvDel(){var k=bvK;if(numOf(k)<2)return;ask('Delete '+botName(k)+' and its trade list?','Delete',function(){Bot.delBot(k);bvK=null;toast('Bot deleted');backBots()})}
+function testPickBot(k){
+ var b=baseOf(k),tf=Bot.tfOf(k);
+ tSel.st=[b];tSel.tfs=[tf];tSel.assets=[Bot.symOf(k)];tSel.modes=[Bot.exOf(k)];
+ delete tCfg[b];delete tFon[b];delete tDirty[b];delete tBot[b];
+ if(numOf(k)>1){var c=Bot.cfgOf(k,tf).split(',');while(c.length<5)c.push('');tCfg[b]=c.slice(0,5);tFon[b]=Bot.fonOf(k);tDirty[b]=1;var q=Bot.stratCfg().split(',');tBot[b]=[q[0],q[1]]}
+ tSave();tab('test')}
 function bvSettings(){openStrat(bvK,'bv')}
 function bvTog(){botTog(bvK)}
 function bvLoad(first){if(twId||!bvK)return;Bot.tcandles(BV.sym,BV.tf,first?3000:60)}

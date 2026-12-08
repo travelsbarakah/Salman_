@@ -217,7 +217,7 @@ public class BotService extends Service {
 
     // ------------------------------------------------------------ which strategies are on (update 13)
 
-    static boolean validId(String s) { return "ea".equals(s) || "sk".equals(s) || Ea.isNew(s); }
+    static boolean validId(String s) { return Bots.valid(s); }
 
     static ArrayList<String> liveList(SharedPreferences sp) {
         ArrayList<String> r = new ArrayList<String>();
@@ -231,10 +231,7 @@ public class BotService extends Service {
         return r;
     }
 
-    int tfOf(String id) {
-        if (Ea.isNew(id)) return Ea.tf(sp, id);
-        return id.equals("sk") ? Sk.tf(sp) : sp.getInt("tf", 900);
-    }
+    int tfOf(String id) { return Bots.tf(sp, id); }
 
     int fastest(ArrayList<String> ls) {
         int m = 99999;
@@ -242,7 +239,7 @@ public class BotService extends Service {
         return m;
     }
 
-    String nameOf(String id) { return Ea.isNew(id) ? Ea.name(id) : id.equals("sk") ? "SK" : "EMA + ADX"; }
+    String nameOf(String id) { return Bots.name(id); }
 
     String liveLabel() {
         ArrayList<String> ls = liveList(sp);
@@ -270,17 +267,19 @@ public class BotService extends Service {
     // ------------------------------------------------------------ place the trade (demo only)
 
     void place(String id, String side, double entry, double slP, long ep) throws Exception {
-        double stake = dd(sp.getString("stake", "10"), 10);
-        double mult = dd(sp.getString("mult", "100"), 100);
+        SharedPreferences P = Bots.prefs(sp, id);   // update 16: the settings of this bot
+        String bs = Bots.base(id);
+        double stake = dd(P.getString("stake", "10"), 10);
+        double mult = dd(P.getString("mult", "100"), 100);
         double lim = dd(sp.getString("lim", "30"), 30);
-        boolean neu = Ea.isNew(id), ea3 = Ea.isEa(id);
-        String mode = Ea.exMode(sp, id);
+        boolean neu = Ea.isNew(bs), ea3 = Ea.isEa(bs);
+        String mode = Ea.exMode(P, bs);
         boolean ownEa = ea3 && mode.equals("own");
-        String sname = nameOf(id), sym = Ea.sym(sp, id);
-        int maxOpen = neu ? Ea.params(sp, id).max : 0;   // 0 = no limit
+        String sname = nameOf(id), sym = Ea.sym(P, bs);
+        int maxOpen = neu ? Ea.params(P, bs).max : 0;   // 0 = no limit
         boolean buy = side.equals("BUY");
         double raw = r2(stake * mult * Math.abs(entry - slP) / entry);
-        double slUsd = neu ? (ownEa ? Ea.safeUsd(id, stake, mult, entry, slP) : Math.min(r2(stake * Ea.CAP), raw)) : raw;
+        double slUsd = neu ? (ownEa ? Ea.safeUsd(bs, stake, mult, entry, slP) : Math.min(r2(stake * Ea.CAP), raw)) : raw;
         double tpUsd = (!ownEa && mode.equals("r12")) ? r2(slUsd * 2.0) : 0;
         double dist = slUsd / (stake * mult) * entry;                 // price distance of the stop Deriv holds
         double derivPx = buy ? entry - dist : entry + dist;
@@ -333,9 +332,11 @@ public class BotService extends Service {
     /** open trades of this strategy: run the EA exit rules on every candle that closed since, and on the live price */
     void manageOpen(String id, Ea.Ctx k, long[] ea, int L, double curPx) {
         if (dv == null || !dv.trdUp) return;
-        double stake = dd(sp.getString("stake", "10"), 10);
-        double mult = dd(sp.getString("mult", "100"), 100);
-        Ea.P p = Ea.params(sp, id);
+        SharedPreferences P = Bots.prefs(sp, id);
+        String bs = Bots.base(id);
+        double stake = dd(P.getString("stake", "10"), 10);
+        double mult = dd(P.getString("mult", "100"), 100);
+        Ea.P p = Ea.params(P, bs);
         synchronized (LOCK) {
             JSONArray a = trades();
             boolean ch = false;
@@ -354,10 +355,10 @@ public class BotService extends Service {
                 double ex = Double.NaN;
                 for (int j = 0; j <= L && Double.isNaN(ex); j++) {
                     if (ea[j] <= last) continue;
-                    ex = Ea.manage(id, t, k, j, p, stake, mult);
+                    ex = Ea.manage(bs, t, k, j, p, stake, mult);
                     last = ea[j];
                 }
-                if (Double.isNaN(ex) && Ea.tickSl(id, t, curPx)) ex = curPx;
+                if (Double.isNaN(ex) && Ea.tickSl(bs, t, curPx)) ex = curPx;
                 try {
                     o.put("vsl", t.sl);
                     o.put("cnt", t.cnt);
@@ -365,7 +366,7 @@ public class BotService extends Service {
                     o.put("lastEp", last);
                     if (!Double.isNaN(ex)) {
                         o.put("closing", true);
-                        o.put("note", "Closed by the " + Ea.name(id) + " exit rule");
+                        o.put("note", "Closed by the " + Bots.name(id) + " exit rule");
                     }
                 } catch (Exception e) { }
                 ch = true;
@@ -378,8 +379,9 @@ public class BotService extends Service {
     /** update 13: trailing stop and 3 candle exit for open trades of ANY strategy (the app closes the trade at market) */
     void manageGen(String id, double[] o, double[] h, double[] l, double[] c, long[] ea, int L, double curPx) {
         if (dv == null || !dv.trdUp) return;
-        double stake = dd(sp.getString("stake", "10"), 10);
-        double mult = dd(sp.getString("mult", "100"), 100);
+        SharedPreferences P = Bots.prefs(sp, id);
+        double stake = dd(P.getString("stake", "10"), 10);
+        double mult = dd(P.getString("mult", "100"), 100);
         synchronized (LOCK) {
             JSONArray a = trades();
             boolean ch = false;
@@ -435,12 +437,14 @@ public class BotService extends Service {
 
     void checkOne(final String lid) throws Exception {
         final int tf = tfOf(lid);
-        final boolean sk = lid.equals("sk");
-        final boolean neu = Ea.isNew(lid);
-        final String sym = Ea.sym(sp, lid);
+        final String bs = Bots.base(lid);                     // update 16: strategy of this bot
+        final SharedPreferences P = Bots.prefs(sp, lid);      // and its own settings
+        final boolean sk = bs.equals("sk");
+        final boolean neu = Ea.isNew(bs);
+        final String sym = Ea.sym(P, bs);
         final CountDownLatch lt = new CountDownLatch(1);
         final String[] res = new String[1];
-        final int count = neu ? Ea.liveCount(lid, Ea.params(sp, lid), tf) : sk ? 500 : 400;
+        final int count = neu ? Ea.liveCount(bs, Ea.params(P, bs), tf) : sk ? 500 : 400;
         WebSocket ws = cl.newWebSocket(new Request.Builder().url(URL).build(), new WebSocketListener() {
             public void onOpen(WebSocket x, Response r) {
                 x.send("{\"ticks_history\":\"" + sym + "\",\"adjust_start_time\":1,\"count\":" + count + ",\"end\":\"latest\",\"granularity\":" + tf + ",\"style\":\"candles\"}");
@@ -473,44 +477,44 @@ public class BotService extends Service {
         String info;
         String sname;
         if (neu) {
-            sname = Ea.name(lid);
-            boolean[] en = Strat.parseOn(sp.getString(lid + "_fon", ""));
-            Ea.P ep8 = Ea.params(sp, lid);
+            sname = Bots.name(lid);
+            boolean[] en = Strat.parseOn(P.getString(bs + "_fon", ""));
+            Ea.P ep8 = Ea.params(P, bs);
             Ea.Ctx k = Ea.ctx(x, ea, tf);
             Ea.St st = new Ea.St();
             Ea.Res r = null;
-            for (int i = 21; i <= L; i++) r = Ea.step(lid, k, i, st, ep8, en);
+            for (int i = 21; i <= L; i++) r = Ea.step(bs, k, i, st, ep8, en);
             for (int i = 0; i < Ea.NF; i++) {
                 JSONObject q = new JSONObject();
                 q.put("n", r.nm[i]); q.put("ok", r.ok[i]); q.put("v", r.dt[i]); q.put("on", i != Ea.ADX || en[i]);
                 fl.put(q);
             }
-            fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = Ea.isEa(lid) ? 0 : r.entry + 2 * (r.entry - r.sl);
-            if (fire && sp.getLong(lid + "_last", 0) == ep) fire = false;
-            if (fire) sp.edit().putLong(lid + "_last", ep).apply();
+            fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = Ea.isEa(bs) ? 0 : r.entry + 2 * (r.entry - r.sl);
+            if (fire && P.getLong(bs + "_last", 0) == ep) fire = false;
+            if (fire) P.edit().putLong(bs + "_last", ep).apply();
             info = Ea.symName(sym) + " " + f(c[L]) + "  |  ADX " + f(x.ax[L]) + "  |  open " + openOf(sname) + (ep8.max > 0 ? " of " + ep8.max : " (no limit)");
-            if (Ea.isEa(lid)) manageOpen(lid, k, ea, L, curPx);   // the EA exit rules (only for trades whose exit is "own")
+            if (Ea.isEa(bs)) manageOpen(lid, k, ea, L, curPx);   // the EA exit rules (only for trades whose exit is "own")
         } else if (sk) {
-            sname = "SK";
-            boolean[] en = Strat.parseOn(sp.getString("sk_fon", ""));
+            sname = Bots.name(lid);
+            boolean[] en = Strat.parseOn(P.getString("sk_fon", ""));
             long day = ep / 86400L;
-            boolean traded = sp.getLong("sk_day", -1) == day;
-            Sk.Res r = Sk.eval(x, ea, L, en, tf, Sk.hour(sp, "sk_as", 0), Sk.hour(sp, "sk_ae", 7), Sk.hour(sp, "sk_sh", 7), Sk.hour(sp, "sk_eh", 11), Sk.num(sp, "sk_buf", 0.25), traded);
+            boolean traded = P.getLong("sk_day", -1) == day;
+            Sk.Res r = Sk.eval(x, ea, L, en, tf, Sk.hour(P, "sk_as", 0), Sk.hour(P, "sk_ae", 7), Sk.hour(P, "sk_sh", 7), Sk.hour(P, "sk_eh", 11), Sk.num(P, "sk_buf", 0.25), traded);
             for (int i = 0; i < Sk.NF; i++) {
                 JSONObject q = new JSONObject();
                 q.put("n", r.nm[i]); q.put("ok", r.ok[i]); q.put("v", r.dt[i]); q.put("on", en[i]);
                 fl.put(q);
             }
             fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = r.tp; info = r.info;
-            if (fire) sp.edit().putLong("sk_day", day).apply();
+            if (fire) P.edit().putLong("sk_day", day).apply();
         } else {
-            sname = "EMA + ADX";
-            boolean[] en = Strat.parseOn(sp.getString("fon", ""));
-            double adxMin = dd(sp.getString(Strat.key("adx", tf), "20"), 20);
-            double atrMin = dd(sp.getString(Strat.key("atr", tf), Strat.defAtr(tf)), 1);
-            int sh = sp.getInt("sh", 7), eh = sp.getInt("eh", 20);
+            sname = Bots.name(lid);
+            boolean[] en = Strat.parseOn(P.getString("fon", ""));
+            double adxMin = dd(P.getString(Strat.key("adx", tf), "20"), 20);
+            double atrMin = dd(P.getString(Strat.key("atr", tf), Strat.defAtr(tf)), 1);
+            int sh = P.getInt("sh", 7), eh = P.getInt("eh", 20);
             int hr = Calendar.getInstance(TimeZone.getTimeZone("UTC")).get(Calendar.HOUR_OF_DAY);
-            boolean fresh = sp.getLong("lastT", 0) != ep;
+            boolean fresh = P.getLong("lastT", 0) != ep;
             Strat.Res r = Strat.eval(x, L, en, adxMin, atrMin, sh, eh, hr, fresh);
             for (int i = 0; i < Strat.NF; i++) {
                 JSONObject q = new JSONObject();
@@ -519,12 +523,12 @@ public class BotService extends Service {
             }
             fire = r.fire; buy = r.buy; entry = r.entry; sl = r.sl; tp = r.tp;
             info = "Gold " + f(c[L]) + "  |  Trend " + (r.bull ? "UP" : r.bear ? "DOWN" : "SIDE") + "  |  ADX " + f(x.ax[L]);
-            if (fire) sp.edit().putLong("lastT", ep).apply();
+            if (fire) P.edit().putLong("lastT", ep).apply();
         }
         manageGen(lid, o, h, l, c, ea, L, curPx);
         String side = buy ? "BUY" : "SELL";
         if (fire) {
-            String msg = side + " @ " + f(entry) + "  SL " + f(sl) + ((neu && Ea.isEa(lid)) ? "" : "  TP " + f(tp)) + "  (" + Strat.tfName(tf) + ")";
+            String msg = side + " @ " + f(entry) + "  SL " + f(sl) + ((neu && Ea.isEa(bs)) ? "" : "  TP " + f(tp)) + "  (" + Strat.tfName(tf) + ")";
             Notification nn = new Notification.Builder(this, "sig").setContentTitle((neu ? Ea.symName(sym).toUpperCase() : "GOLD") + " " + side + " - " + sname).setContentText(msg).setSmallIcon(android.R.drawable.ic_menu_compass).setAutoCancel(true).build();
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify((int) (ep % 100000), nn);
             place(lid, side, entry, sl, ep);

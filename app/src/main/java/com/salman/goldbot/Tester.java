@@ -128,6 +128,9 @@ public class Tester {
                     j.spec.put("b", bx);
                     j.custom = true;
                 }
+                String ks = o.optString("k", ""), ms = o.optString("m", "");   // update 16: stake and multiplier of the bot being tested
+                if (dd(ks, 0) > 0) { j.ov.edit().putString("stake", ks); j.spec.put("k", ks); }
+                if (dd(ms, 0) > 0) { j.ov.edit().putString("mult", ms); j.spec.put("m", ms); }
                 String fon = o.optString("fon", "");
                 if (fon.length() > 0 && Ea.isNew(j.sid)) {
                     j.ov.edit().putString(j.sid + "_fon", fon);

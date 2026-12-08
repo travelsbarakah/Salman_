@@ -237,22 +237,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String stateOf(String id) { return sp.getString("st_" + id, "{}"); }
         @JavascriptInterface public String errOf(String id) { return sp.getString("err_" + id, ""); }
         // exit logic of a strategy: own, r12, trail or c3
-        @JavascriptInterface public String exOf(String id) { return Ea.exMode(sp, BotService.validId(id) ? id : "ea"); }
+        @JavascriptInterface public String exOf(String id) { String x = BotService.validId(id) ? id : "ea"; return Ea.exMode(Bots.prefs(sp, x), Bots.base(x)); }
         @JavascriptInterface public void setEx(String id, String m) {
             if (!BotService.validId(id)) return;
             if (!(m.equals("own") || m.equals("r12") || m.equals("trail") || m.equals("c3"))) return;
-            sp.edit().putString(id + "_ex", m).apply();
+            Bots.prefs(sp, id).edit().putString(Bots.base(id) + "_ex", m).apply();
         }
         // saved settings of any strategy (the Test page starts its own copies from these)
-        @JavascriptInterface public String cfgOf(String id, int tf) { return BotService.validId(id) ? Cfg.load(sp, id, tf) : ",,,,"; }
+        @JavascriptInterface public String cfgOf(String id, int tf) { return BotService.validId(id) ? Cfg.load(Bots.prefs(sp, id), Bots.base(id), tf) : ",,,,"; }
         @JavascriptInterface public String fonOf(String id) {
             if (!BotService.validId(id)) return "";
-            String key = Ea.isNew(id) ? id + "_fon" : id.equals("sk") ? "sk_fon" : "fon";
-            boolean[] e = Strat.parseOn(sp.getString(key, ""));
-            int nf = Ea.isNew(id) ? Ea.NF : id.equals("sk") ? Sk.NF : Strat.NF;
-            StringBuilder b = new StringBuilder();
-            for (int i = 0; i < nf; i++) b.append(e[i] ? '1' : '0');
-            return b.toString();
+            String b = Bots.base(id);
+            String key = Ea.isNew(b) ? b + "_fon" : b.equals("sk") ? "sk_fon" : "fon";
+            boolean[] e = Strat.parseOn(Bots.prefs(sp, id).getString(key, ""));
+            int nf = Ea.isNew(b) ? Ea.NF : b.equals("sk") ? Sk.NF : Strat.NF;
+            StringBuilder bd = new StringBuilder();
+            for (int i = 0; i < nf; i++) bd.append(e[i] ? '1' : '0');
+            return bd.toString();
         }
         // candles for the trade window (answer comes to the page as event "tc")
         @JavascriptInterface public void tcandles(String symbol, int tf, int count) {
@@ -266,24 +267,28 @@ public class MainActivity extends Activity {
         }
         // update 15: saved candles between two times, for the test chart: JSON [[epoch,open,high,low,close],...]
         @JavascriptInterface public String candlesRange(String sym, int tf, long from, long to, int max) { return Backtest.range(getFilesDir(), sym, tf, from, to, max); }
-        @JavascriptInterface public String stratCfg() { return sp.getString("stake", "10") + "," + sp.getString("mult", "") + "," + sp.getString("lim", "30"); }
+        // update 16: P() = the settings of the open bot (bot 1 uses the plain keys, bots 2 to 5 their own copy), B() = its strategy
+        SharedPreferences P() { return Bots.prefs(sp, curId()); }
+        String B() { return Bots.base(curId()); }
+        @JavascriptInterface public String stratCfg() { return P().getString("stake", "10") + "," + P().getString("mult", "") + "," + sp.getString("lim", "30"); }
         @JavascriptInterface public void stratSave(String stake, String mult, String lim) {
-            sp.edit().putString("stake", String.valueOf(d(stake, 10))).putString("mult", String.valueOf((long) d(mult, 100))).putString("lim", String.valueOf(d(lim, 30))).apply();
+            P().edit().putString("stake", String.valueOf(d(stake, 10))).putString("mult", String.valueOf((long) d(mult, 100))).apply();
+            sp.edit().putString("lim", String.valueOf(d(lim, 30))).apply();
         }
-        // update 6, 7, 8 and 12: strategy page (cur = the strategy whose page is open: ea, sk, sb, sn, bb, rs, st, dn, mc, pa or br)
+        // update 6, 7, 8, 12 and 16: strategy page (cur = the bot whose page is open, e.g. ea, sk, sb, sn, bb, rs, st, dn, mc, pa, br, bo, or sn#2 for an extra bot)
         String curId() {
             String s = sp.getString("cur", "ea");
-            return (s.equals("sk") || Ea.isNew(s)) ? s : "ea";
+            return Bots.valid(s) ? s : "ea";
         }
-        boolean isSk() { return curId().equals("sk"); }
+        boolean isSk() { return B().equals("sk"); }
         String fmt(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v); }
-        @JavascriptInterface public void setCur(String s) { sp.edit().putString("cur", (s != null && (s.equals("sk") || Ea.isNew(s))) ? s : "ea").apply(); }
+        @JavascriptInterface public void setCur(String s) { sp.edit().putString("cur", Bots.valid(s) ? s : "ea").apply(); }
         @JavascriptInterface public String live() { return lives(); }
-        @JavascriptInterface public int tfOf(String s) { return Ea.isNew(s) ? Ea.tf(sp, s) : "sk".equals(s) ? Sk.tf(sp) : sp.getInt("tf", 900); }
-        String fonKey() { String c = curId(); return Ea.isNew(c) ? c + "_fon" : c.equals("sk") ? "sk_fon" : "fon"; }
-        int nfCur() { String c = curId(); return Ea.isNew(c) ? Ea.NF : c.equals("sk") ? Sk.NF : Strat.NF; }
+        @JavascriptInterface public int tfOf(String s) { return Bots.valid(s) ? Bots.tf(sp, s) : 900; }
+        String fonKey() { String b = B(); return Ea.isNew(b) ? b + "_fon" : b.equals("sk") ? "sk_fon" : "fon"; }
+        int nfCur() { String b = B(); return Ea.isNew(b) ? Ea.NF : b.equals("sk") ? Sk.NF : Strat.NF; }
         @JavascriptInterface public String flagsOn() {
-            boolean[] e = Strat.parseOn(sp.getString(fonKey(), ""));
+            boolean[] e = Strat.parseOn(P().getString(fonKey(), ""));
             int nf = nfCur();
             StringBuilder b = new StringBuilder();
             for (int i = 0; i < nf; i++) b.append(e[i] ? '1' : '0');
@@ -292,35 +297,49 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setFlag(int i, boolean on) {
             int nf = nfCur();
             if (i < 0 || i >= nf) return;
-            if (Ea.isNew(curId()) && i != Ea.ADX) return;   // the EA rules themselves cannot be switched off
+            if (Ea.isNew(B()) && i != Ea.ADX) return;   // the EA rules themselves cannot be switched off
             String key = fonKey();
-            boolean[] e = Strat.parseOn(sp.getString(key, ""));
+            boolean[] e = Strat.parseOn(P().getString(key, ""));
             e[i] = on;
             StringBuilder b = new StringBuilder();
             for (int k = 0; k < Strat.NF; k++) b.append(e[k] ? '1' : '0');
-            sp.edit().putString(key, b.toString()).apply();
+            P().edit().putString(key, b.toString()).apply();
         }
         @JavascriptInterface public int tf() { return tfOf(curId()); }
         @JavascriptInterface public void setTf(int g) {
-            String c = curId();
-            if (Ea.isNew(c)) { if (g == 60 || g == 300 || g == 900) sp.edit().putInt(c + "_tf", g).apply(); return; }
-            if (isSk()) { if (g == 300 || g == 900) sp.edit().putInt("sk_tf", g).apply(); return; }
+            String c = B();
+            if (Ea.isNew(c)) { if (g == 60 || g == 300 || g == 900) P().edit().putInt(c + "_tf", g).apply(); return; }
+            if (isSk()) { if (g == 300 || g == 900) P().edit().putInt("sk_tf", g).apply(); return; }
             if (g != 60 && g != 300 && g != 900 && g != 1800 && g != 3600) return;
-            sp.edit().putInt("tf", g).apply();
+            P().edit().putInt("tf", g).apply();
         }
-        // symbol of the open strategy (only the three EA strategies can change it)
-        @JavascriptInterface public String sym() { return Ea.sym(sp, curId()); }
+        // symbol of the open bot (only the strategies from update 8 on can change it)
+        @JavascriptInterface public String sym() { return Ea.sym(P(), B()); }
         @JavascriptInterface public void setSym(String s) {
-            String c = curId();
-            if (Ea.isNew(c) && (Ea.GOLD.equals(s) || Ea.BTC.equals(s) || Ea.ETH.equals(s))) sp.edit().putString(c + "_sym", s).apply();
+            String c = B();
+            if (Ea.isNew(c) && (Ea.GOLD.equals(s) || Ea.BTC.equals(s) || Ea.ETH.equals(s))) P().edit().putString(c + "_sym", s).apply();
         }
-        // five values for the settings boxes of the open strategy
-        @JavascriptInterface public String tfCfg() { String c = curId(); return Cfg.load(sp, c, c.equals("ea") ? sp.getInt("tf", 900) : 0); }
+        // five values for the settings boxes of the open bot
+        @JavascriptInterface public String tfCfg() { String c = B(); return Cfg.load(P(), c, c.equals("ea") ? P().getInt("tf", 900) : 0); }
         @JavascriptInterface public void tfSave(String a, String b, String c, String dd, String e) {
-            SharedPreferences.Editor ed = sp.edit();
-            String id = curId();
-            Cfg.save(ed, id, id.equals("ea") ? sp.getInt("tf", 900) : 0, a, b, c, dd, e);
+            SharedPreferences.Editor ed = P().edit();
+            String id = B();
+            Cfg.save(ed, id, id.equals("ea") ? P().getInt("tf", 900) : 0, a, b, c, dd, e);
             ed.apply();
+        }
+        // update 16: several bots of one strategy
+        @JavascriptInterface public String newBot(String src) { return Bots.create(sp, src); }
+        @JavascriptInterface public String bots() {
+            ArrayList<String> r = Bots.registry(sp);
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < r.size(); i++) { if (i > 0) b.append(","); b.append(r.get(i)); }
+            return b.toString();
+        }
+        @JavascriptInterface public void delBot(String id) {
+            if (!Bots.valid(id) || Bots.num(id) < 2) return;
+            ArrayList<String> l = BotService.liveList(sp);
+            if (l.remove(id)) saveLives(l);
+            Bots.delete(sp, id);
         }
         // update 11: the Test page
         @JavascriptInterface public String tStart(String jobs, int days, boolean refresh) { return Tester.start(sp, getFilesDir(), jobs, days, refresh); }
@@ -330,10 +349,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String tGet(String id) { return Tester.get(getFilesDir(), id); }
         @JavascriptInterface public void tDel(String id) { Tester.del(getFilesDir(), id); }
         @JavascriptInterface public void tDelAll() { Tester.delAll(getFilesDir()); }
-        @JavascriptInterface public String cacheInfo(String sid, int tf) { return Backtest.info(getFilesDir(), Ea.sym(sp, sid), tf); }
+        @JavascriptInterface public String cacheInfo(String sid, int tf) { return Backtest.info(getFilesDir(), Ea.sym(Bots.prefs(sp, sid), Bots.base(sid)), tf); }
         @JavascriptInterface public String cacheInfoSym(String sym, int tf) { return Backtest.info(getFilesDir(), sym, tf); }
         @JavascriptInterface public void clearCache() { Backtest.clear(getFilesDir()); }
-        @JavascriptInterface public String symOf(String sid) { return Ea.sym(sp, sid); }
+        @JavascriptInterface public String symOf(String sid) { return Bots.valid(sid) ? Ea.sym(Bots.prefs(sp, sid), Bots.base(sid)) : Ea.GOLD; }
         // daily loss limit (Settings page); 0 = no limit
         @JavascriptInterface public String lim() { return sp.getString("lim", "30"); }
         @JavascriptInterface public void setLim(String v) {
