@@ -55,7 +55,7 @@ public class Ea {
     /** live exit choice of a strategy: own, r12, trail or c3 (update 13). Only the three EA strategies have a real "own" exit; for the others own = r12. */
     static String exMode(SharedPreferences sp, String id) {
         String m = sp.getString(id + "_ex", "own");
-        if (!(m.equals("own") || m.equals("r12") || m.equals("trail") || m.equals("c3"))) m = "own";
+        if (!(m.equals("own") || m.equals("r12") || m.equals("trail") || m.equals("c3") || m.equals("tc3"))) m = "own";
         if (m.equals("own") && !isEa(id)) m = "r12";
         return m;
     }
@@ -544,6 +544,7 @@ public class Ea {
         boolean buy;
         double entry, sl;
         int cnt, streak;
+        boolean trOn;   // update 19: Trail + 3 Candle - the trailing stop has started (the trade has been in profit)
     }
 
     static double plAt(Tr t, double price, double stake, double mult) {

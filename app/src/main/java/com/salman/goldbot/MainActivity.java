@@ -240,7 +240,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String exOf(String id) { String x = BotService.validId(id) ? id : "ea"; return Ea.exMode(Bots.prefs(sp, x), Bots.base(x)); }
         @JavascriptInterface public void setEx(String id, String m) {
             if (!BotService.validId(id)) return;
-            if (!(m.equals("own") || m.equals("r12") || m.equals("trail") || m.equals("c3"))) return;
+            if (!(m.equals("own") || m.equals("r12") || m.equals("trail") || m.equals("c3") || m.equals("tc3"))) return;
             Bots.prefs(sp, id).edit().putString(Bots.base(id) + "_ex", m).apply();
         }
         // Reverse Logic of one strategy / bot (update 17): BUY becomes SELL and SELL becomes BUY
@@ -248,6 +248,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setRevOf(String id, boolean on) {
             if (!BotService.validId(id)) return;
             Bots.prefs(sp, id).edit().putBoolean(Bots.base(id) + "_rev", on).apply();
+        }
+        // "signal candle must close in the signal direction" of one strategy / bot (update 18)
+        @JavascriptInterface public boolean ccOf(String id) { String x = BotService.validId(id) ? id : "ea"; return Bots.prefs(sp, x).getBoolean(Bots.base(x) + "_cc", false); }
+        @JavascriptInterface public void setCcOf(String id, boolean on) {
+            if (!BotService.validId(id)) return;
+            Bots.prefs(sp, id).edit().putBoolean(Bots.base(id) + "_cc", on).apply();
         }
         // saved settings of any strategy (the Test page starts its own copies from these)
         @JavascriptInterface public String cfgOf(String id, int tf) { return BotService.validId(id) ? Cfg.load(Bots.prefs(sp, id), Bots.base(id), tf) : ",,,,"; }

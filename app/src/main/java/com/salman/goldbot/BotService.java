@@ -389,8 +389,9 @@ public class BotService extends Service {
                 JSONObject r = a.optJSONObject(q);
                 if (r == null || !"open".equals(r.optString("state")) || !id.equals(r.optString("sid"))) continue;
                 String mode = r.optString("ex", "own");
-                boolean trail = mode.equals("trail"), c3 = mode.equals("c3");
-                if (!trail && !c3) continue;
+                boolean trail = mode.equals("trail"), c3 = mode.equals("c3"), tc3 = mode.equals("tc3");
+                if (!trail && !c3 && !tc3) continue;
+                boolean viaSl = false;
                 long cid = r.optLong("id", 0);
                 if (cid == 0 || r.optBoolean("closing", false)) continue;
                 Ea.Tr t = new Ea.Tr();
@@ -398,16 +399,29 @@ public class BotService extends Service {
                 t.entry = r.optDouble("entry", 0);
                 t.sl = r.optDouble("vsl", 0);
                 t.streak = r.optInt("streak", 0);
+                t.trOn = r.optBoolean("trOn", false);
                 long last = r.optLong("lastEp", 0);
                 double ex = Double.NaN;
                 for (int j = 0; j <= L && Double.isNaN(ex); j++) {
                     if (ea[j] <= last) continue;
-                    if (trail) {
+                    if (trail || tc3) {
                         boolean slHit = t.buy ? l[j] <= t.sl : h[j] >= t.sl;
-                        if (slHit) ex = t.sl;
-                        else if (j >= 2) {
-                            double nl = t.buy ? Math.min(l[j], Math.min(l[j - 1], l[j - 2])) : Math.max(h[j], Math.max(h[j - 1], h[j - 2]));
-                            if (t.buy ? nl > t.sl : nl < t.sl) t.sl = nl;
+                        if (slHit) { ex = t.sl; viaSl = true; }
+                        else {
+                            if (tc3) {   // update 18/19: Trail + 3 Candle - trailing stop and the count both start once the trade is in profit
+                                boolean same = t.buy ? c[j] > o[j] : c[j] < o[j];
+                                boolean prof = Ea.plAt(t, c[j], stake, mult) > 0;
+                                if (prof) t.trOn = true;
+                                if (t.trOn && j >= 2) {
+                                    double nl = t.buy ? Math.min(l[j], Math.min(l[j - 1], l[j - 2])) : Math.max(h[j], Math.max(h[j - 1], h[j - 2]));
+                                    if (t.buy ? nl > t.sl : nl < t.sl) t.sl = nl;
+                                }
+                                t.streak = (prof && same) ? t.streak + 1 : 0;
+                                if (t.streak >= 3) ex = c[j];
+                            } else if (j >= 2) {
+                                double nl = t.buy ? Math.min(l[j], Math.min(l[j - 1], l[j - 2])) : Math.max(h[j], Math.max(h[j - 1], h[j - 2]));
+                                if (t.buy ? nl > t.sl : nl < t.sl) t.sl = nl;
+                            }
                         }
                     } else {
                         boolean same = t.buy ? c[j] > o[j] : c[j] < o[j];
@@ -418,14 +432,15 @@ public class BotService extends Service {
                     }
                     last = ea[j];
                 }
-                if (Double.isNaN(ex) && trail && (t.buy ? curPx <= t.sl : curPx >= t.sl)) ex = curPx;
+                if (Double.isNaN(ex) && (trail || tc3) && (t.buy ? curPx <= t.sl : curPx >= t.sl)) { ex = curPx; viaSl = true; }
                 try {
                     r.put("vsl", t.sl);
                     r.put("streak", t.streak);
+                    r.put("trOn", t.trOn);
                     r.put("lastEp", last);
                     if (!Double.isNaN(ex)) {
                         r.put("closing", true);
-                        r.put("note", trail ? "Closed by the trailing stop" : "Closed after 3 candles in a row");
+                        r.put("note", (trail || (tc3 && viaSl)) ? "Closed by the trailing stop" : tc3 ? "Closed after 3 candles in a row in profit" : "Closed after 3 candles in a row");
                     }
                 } catch (Exception e) { }
                 ch = true;
@@ -526,6 +541,11 @@ public class BotService extends Service {
             if (fire) P.edit().putLong("lastT", ep).apply();
         }
         manageGen(lid, o, h, l, c, ea, L, curPx);
+        if (fire && P.getBoolean(bs + "_cc", false) && !(buy ? c[L] > o[L] : c[L] < o[L])) {   // update 18: the signal candle must close in the signal direction
+            fire = false;
+            if (sk) P.edit().putLong("sk_day", -1).apply();   // SK: the day is not used up
+            info = info + "  |  Signal skipped: last candle not " + (buy ? "green" : "red");
+        }
         if (fire && P.getBoolean(bs + "_rev", false)) {   // update 17: Reverse Logic of this strategy - BUY becomes SELL and SELL becomes BUY, stop on the other side of the entry
             buy = !buy;
             sl = 2 * entry - sl;

@@ -18,7 +18,7 @@ import java.util.*;
  * The start stop always comes from the strategy. No spread, fees or slippage.
  */
 public class Tester {
-    static final String OWN = "own", R12 = "r12", TRAIL = "trail", C3 = "c3";
+    static final String OWN = "own", R12 = "r12", TRAIL = "trail", C3 = "c3", TC3 = "tc3";
     static final int R_SL = 1, R_TP = 2, R_TRAIL = 3, R_C3 = 4, R_EA = 5, R_SAFE = 6, R_EASTOP = 7;
     static final int MAX_JOBS = 120, MAX_TRADES_SAVED = 3000, MAX_RECORDS = 200;
     static final Object LOCK = new Object();
@@ -69,6 +69,7 @@ public class Tester {
         if (OWN.equals(mode)) return old ? "1:2" : "EA's own exit";
         if (R12.equals(mode)) return "1:2";
         if (TRAIL.equals(mode)) return "Trailing SL";
+        if (TC3.equals(mode)) return "Trail + 3 Candle";
         return "3 Candle";
     }
 
@@ -131,6 +132,10 @@ public class Tester {
                 String ks = o.optString("k", ""), ms = o.optString("m", "");   // update 16: stake and multiplier of the bot being tested
                 if (dd(ks, 0) > 0) { j.ov.edit().putString("stake", ks); j.spec.put("k", ks); }
                 if (dd(ms, 0) > 0) { j.ov.edit().putString("mult", ms); j.spec.put("m", ms); }
+                if (o.has("cc")) {   // update 18: candle filter changed on the Test card (test only)
+                    boolean cv = o.optInt("cc", 0) == 1;
+                    if (cv != sp.getBoolean(j.sid + "_cc", false)) { j.ov.edit().putBoolean(j.sid + "_cc", cv); j.spec.put("cc", cv ? 1 : 0); j.custom = true; }
+                }
                 if (o.has("rev")) {   // update 17: Reverse Logic changed on the Test card (test only)
                     boolean rv = o.optInt("rev", 0) == 1;
                     if (rv != sp.getBoolean(j.sid + "_rev", false)) { j.ov.edit().putBoolean(j.sid + "_rev", rv); j.spec.put("rev", rv ? 1 : 0); j.custom = true; }
@@ -143,7 +148,7 @@ public class Tester {
                 }
                 if (!(j.tf == 60 || j.tf == 300 || j.tf == 900 || j.tf == 1800 || j.tf == 3600)) continue;
                 if ("sk".equals(j.sid) && j.tf != 300 && j.tf != 900) continue;
-                if (!(OWN.equals(j.mode) || R12.equals(j.mode) || TRAIL.equals(j.mode) || C3.equals(j.mode))) continue;
+                if (!(OWN.equals(j.mode) || R12.equals(j.mode) || TRAIL.equals(j.mode) || C3.equals(j.mode) || TC3.equals(j.mode))) continue;
                 if (!Ea.isEa(j.sid) && OWN.equals(j.mode)) j.mode = R12;   // their own exit is the stop and the 1:2 target
                 boolean dup = false;
                 for (int q = 0; q < jobs.size(); q++) {
@@ -256,6 +261,7 @@ public class Tester {
         double kbuf = Sk.num(sp, "sk_buf", 0.25);
         Ea.P p = neu ? Ea.params(sp, sid) : null;
         boolean rev = sp.getBoolean(sid + "_rev", false);   // update 17: Reverse Logic
+        boolean cc = sp.getBoolean(sid + "_cc", false);      // update 18: signal candle must close in the signal direction
         int maxOpen = (neu && p.max > 0) ? p.max : Integer.MAX_VALUE;   // 0 = no limit
 
         int n = d.n;
@@ -311,6 +317,20 @@ public class Tester {
                             double nl = t.buy ? Math.min(l[i], Math.min(l[i - 1], l[i - 2])) : Math.max(h[i], Math.max(h[i - 1], h[i - 2]));
                             if (t.buy ? nl > t.sl : nl < t.sl) t.sl = nl;
                         }
+                    } else if (TC3.equals(mode)) {
+                        // update 18: trailing stop + 3 candles in a row, the count only runs while the trade is in profit
+                        if (slHit) { ex = t.sl; why = (t.sl != ps.sl0) ? R_TRAIL : R_SL; }
+                        else {
+                            boolean same = t.buy ? c[i] > o[i] : c[i] < o[i];
+                            boolean prof = Ea.plAt(t, c[i], stake, mult) > 0;
+                            if (prof) t.trOn = true;   // update 19: the trailing stop starts once the trade is in profit
+                            if (t.trOn) {
+                                double nl = t.buy ? Math.min(l[i], Math.min(l[i - 1], l[i - 2])) : Math.max(h[i], Math.max(h[i - 1], h[i - 2]));
+                                if (t.buy ? nl > t.sl : nl < t.sl) t.sl = nl;
+                            }
+                            t.streak = (prof && same) ? t.streak + 1 : 0;
+                            if (t.streak >= 3) { ex = c[i]; why = R_C3; }
+                        }
                     } else {
                         if (slHit) { ex = t.sl; why = R_SL; }
                         else {
@@ -357,6 +377,12 @@ public class Tester {
                 if (sk) tradedDays.add(day);
             }
             signals++;
+            if (cc && !(buy ? c[i] > o[i] : c[i] < o[i])) {
+                if (sk) tradedDays.remove(day);
+                String w0 = "Signal candle not closed in its direction";
+                Integer k0 = skip.get(w0); skip.put(w0, k0 == null ? 1 : k0 + 1);
+                continue;
+            }
             if (rev) { buy = !buy; sl = 2 * entry - sl; }
             double raw = stake * mult * Math.abs(entry - sl) / entry;
             double slUsd;
@@ -466,6 +492,7 @@ public class Tester {
         // settings used (text lines) and the flags that were switched off
         JSONArray set = new JSONArray();
         set.put("Stake $" + fn(stake) + ", multiplier x" + fn(mult));
+        if (sp.getBoolean(j.sid + "_cc", false)) set.put("Candle filter: ON (the signal candle must close in the signal direction)");
         if (sp.getBoolean(j.sid + "_rev", false)) set.put("Reverse Logic: ON (every BUY signal traded as SELL and every SELL as BUY)");
         set.put(lim > 0 ? "Daily loss limit $" + fn(lim) : "Daily loss limit: none");
         if (neu) {
