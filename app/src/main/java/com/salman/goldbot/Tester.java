@@ -466,7 +466,7 @@ public class Tester {
         // settings used (text lines) and the flags that were switched off
         JSONArray set = new JSONArray();
         set.put("Stake $" + fn(stake) + ", multiplier x" + fn(mult));
-        if (rev) set.put("Reverse Logic: ON (every BUY signal traded as SELL and every SELL as BUY)");
+        if (sp.getBoolean(j.sid + "_rev", false)) set.put("Reverse Logic: ON (every BUY signal traded as SELL and every SELL as BUY)");
         set.put(lim > 0 ? "Daily loss limit $" + fn(lim) : "Daily loss limit: none");
         if (neu) {
             set.put("ADX minimum " + fn(p.adx) + (en[Ea.ADX] ? "" : " (ADX flag switched off)"));
