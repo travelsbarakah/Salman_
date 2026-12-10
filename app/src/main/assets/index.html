@@ -506,7 +506,7 @@ function loadTfCfg(){var c=Bot.tfCfg().split(','),L=sd(cur).lab,nb=sd(cur).nb||4
  ['s_adx','s_atr','s_sh','s_eh'].forEach(function(id,i){$(id).parentNode.style.display=i<nb?'block':'none'});
  $('s_rule').textContent=sd(cur).rule||'Stop loss and take profit follow the strategy: risk 1 to make 2.';
  $('s_symw').style.display=sd(cur).syms?'block':'none';symChips();
- $('s_x5w').style.display=(baseOf(cur)==='sk'||baseOf(cur)==='br')?'block':'none';
+ $('s_x5w').style.display=(baseOf(cur)==='sk'||baseOf(cur)==='br'||baseOf(cur)==='tp')?'block':'none';
  $('s_tfl').textContent='Settings for '+botName(cur)+' ('+tfName(Bot.tf())+')'}
 function symChips(){if(!sd(cur).syms)return;var g=Bot.sym();$('s_syms').innerHTML=SYMS.map(function(t){return '<div class="chip'+(g===t[0]?' on':'')+'" onclick="pickStratSym(\''+t[0]+'\')">'+t[1]+'</div>'}).join('')}
 function pickStratSym(sy){Bot.setSym(sy);symChips();ref()}
@@ -628,7 +628,15 @@ SD.bo={name:'Breakout v2 Strict',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop:
  desc:'Your TradingView script Breakout Entry/Exit v2 Strict. A BUY comes when a strong candle closes above the highest high of the last N candles (plus a small buffer) after a tight range, while price is above EMA50 and the 15 minute trend is up. A SELL is the mirror image.',
  fl:['Trend agrees (EMA50 and 15 min trend)','Strong breakout candle','ADX above minimum'],
  lab:['ADX minimum','Max trades at once (0 = no limit)','Breakout look back (candles)','Stop distance (x ATR)','']};
-var T_ST=[['ea','EMA + ADX Gold'],['sk','SK'],['sb','Strict_1_Min_BTC'],['sn','Sniper'],['bb','BB_BuySell_EA_v2'],['rs','RSI Pullback (EMA200)'],['st','Supertrend'],['dn','Donchian Breakout'],['mc','MACD Cross (EMA200)'],['pa','Engulfing / Pin Bar S-R'],['br','BB Reclaim + Trend'],['bo','Breakout v2 Strict']];
+SD.tp={name:'Trend Pullback (H1 + ADX)',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: behind the last candles plus a buffer of ATR. Take profit: 1:2 (choose the exit below). Stop and target are held by Deriv; the stop is capped under the stake. NOT built: moving the stop to break-even at 1x the stop. Best on M15 (default). Needs 200 hours of H1 history, so a test needs at least 30 days.',
+ desc:'Trend Pullback: the H1 trend sets the side (EMA50 above EMA200 = buys only, below = sells only). ADX must be above the minimum. Price must pull back to the EMA20 of the chart (within the last 3 candles) and an engulfing candle must close back on the trend side. Trades only 07:00 to 20:00 UTC (London and New York).',
+ fl:['H1 trend agrees, inside trading hours','Pullback to EMA20 and engulfing candle','ADX above minimum'],
+ lab:['ADX minimum','Max trades at once (0 = no limit)','Stop behind the last N candles','Stop buffer (x ATR)','Most signals per UTC day (0 = no limit)']};
+SD.td={name:'3 Candle Top Down',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: beyond the order block plus a buffer of ATR. Take profit: 1:2 (choose the exit below). Stop and target are held by Deriv; the stop is capped under the stake. NOT built: the two targets T1 (entry time frame high) and T2 (1H range high). Best on M5 (default).',
+ desc:'3 Candle Top Down (from the video). 1) Daily: the previous day high and low. If price sweeps one and a candle closes back inside, that is the bias (low swept = long, high swept = short). 2) 1H: the last 1H candle must have closed in the half that agrees. 3) Entry chart: price pushes in the bias direction; the last opposite coloured candle before the push is the order block; enter when price comes back into it.',
+ fl:['Daily bias and 1H candle agree','Price back in the order block','ADX above minimum'],
+ lab:['ADX minimum','Max trades at once (0 = no limit)','Push size (x ATR)','Stop buffer (x ATR)','']};
+var T_ST=[['ea','EMA + ADX Gold'],['sk','SK'],['sb','Strict_1_Min_BTC'],['sn','Sniper'],['bb','BB_BuySell_EA_v2'],['rs','RSI Pullback (EMA200)'],['st','Supertrend'],['dn','Donchian Breakout'],['mc','MACD Cross (EMA200)'],['pa','Engulfing / Pin Bar S-R'],['br','BB Reclaim + Trend'],['bo','Breakout v2 Strict'],['tp','Trend Pullback (H1 + ADX)'],['td','3 Candle Top Down']];
 var T_MODES=[['own',"Strategy's own"],['r12','1:2'],['trail','Trailing SL'],['c3','3 Candle'],['tc3','Trail + 3 Candle']];
 var T_HINT={own:"EMA + ADX, SK and the six newer strategies (RSI, Supertrend, Donchian, MACD, Engulfing / Pin Bar, BB Reclaim) use their stop and a 1:2 target (same as 1:2). Strict_1_Min_BTC, Sniper and BB_BuySell_EA_v2 use their own EA exit rules.",
  r12:"Stop loss from the strategy, take profit at 2 times the risk.",
@@ -688,7 +696,7 @@ function testRender(){
  $('t_skn').style.display=tHas(tSel.st,'sk')?'block':'none';
  $('t_as').innerHTML=T_AS.map(function(t){return '<div class="chip'+(tHas(tSel.assets,t[0])?' on':'')+'" onclick="tPickAs(\''+t[0]+'\')">'+t[1]+'</div>'}).join('');
  $('t_cfg').innerHTML=tSel.st.map(function(id){
-  var L=SD[id].lab,nb=SD[id].nb||4,n=(id==='sk'||id==='br')?5:nb,c=tCfgGet(id),neu=(id!=='ea'&&id!=='sk'),h='';
+  var L=SD[id].lab,nb=SD[id].nb||4,n=(id==='sk'||id==='br'||id==='tp')?5:nb,c=tCfgGet(id),neu=(id!=='ea'&&id!=='sk'),h='';
   for(var i=0;i<n;i++)h+='<div><label>'+esc(L[i])+'</label><input type="number" inputmode="decimal" value="'+esc(c[i])+'" oninput="tCfgSet(\''+id+'\','+i+',this.value)"></div>';
   var adx=neu?('<div class="line" onclick="tTogAdx(\''+id+'\')"><span>ADX above minimum flag</span><div class="sw'+(tFonGet(id).charAt(2)==='1'?' on':'')+'"><i></i></div></div>'):'';
   return '<div class="card" style="border-color:#3b82f6"><div class="r1"><b>'+esc(SD[id].name)+'</b><span class="mut" onclick="tResetCfg(\''+id+'\')">'+(tDirty[id]?'Changed - tap to reset':'Saved values')+'</span></div><div class="grid">'+h+'</div>'+adx+'<div class="line" onclick="tTogCc(\''+id+'\')"><span>Candle filter (test only)</span><div class="sw'+(tCcGet(id)?' on':'')+'"><i></i></div></div><div class="line" onclick="tTogRev(\''+id+'\')"><span>Reverse Logic (test only)</span><div class="sw'+(tRevGet(id)?' on':'')+'"><i></i></div></div></div>'}).join('');

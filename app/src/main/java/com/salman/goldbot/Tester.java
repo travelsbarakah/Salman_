@@ -193,6 +193,15 @@ public class Tester {
             }
         });
         HashSet<String> fresh = new HashSet<String>();
+        // update 20: some strategies need more candles before the first test day (H1 trend, previous day), so load the most any job of the group needs
+        HashMap<String, Long> extra = new HashMap<String, Long>();
+        for (int q = 0; q < jobs.size(); q++) {
+            Job j0 = jobs.get(q);
+            String k0 = symOf(sp, j0) + "_" + j0.tf;
+            Long old0 = extra.get(k0);
+            long e0 = Ea.isNew(j0.sid) ? Ea.extraCandles(j0.sid, j0.tf) : 260;
+            if (old0 == null || e0 > old0) extra.put(k0, e0);
+        }
         Data data = null;
         for (int q = 0; q < jobs.size(); q++) {
             Job j = jobs.get(q);
@@ -202,7 +211,7 @@ public class Tester {
             try {
                 if (data == null || !data.sym.equals(sym) || data.tf != j.tf) {
                     data = null;
-                    data = load(dir, sym, j.tf, days, refresh && fresh.add(sym + "_" + j.tf));
+                    data = load(dir, sym, j.tf, days, refresh && fresh.add(sym + "_" + j.tf), extra.get(sym + "_" + j.tf));
                 }
                 if (Backtest.cancel) break;
                 Backtest.progress = "Testing " + data.n + " candles...";
@@ -217,8 +226,8 @@ public class Tester {
         if (Backtest.cancel) lastErr = "Cancelled after " + done + " of " + jobs.size() + " tests";
     }
 
-    static Data load(File dir, String sym, int tf, int days, boolean refresh) throws Exception {
-        long need = (long) days * 86400L / tf + 260;
+    static Data load(File dir, String sym, int tf, int days, boolean refresh, long extra) throws Exception {
+        long need = (long) days * 86400L / tf + Math.max(260, extra);
         TreeMap<Long, double[]> map = Backtest.candles(dir, sym, tf, need, refresh);
         int n = map.size();
         if (n < 300) throw new Exception("Only " + n + " " + Strat.tfName(tf) + " candles came back, not enough to test");
