@@ -13,7 +13,7 @@ public class Cfg {
     static String load(SharedPreferences sp, String id, int tf) {
         if (Ea.isNew(id)) {
             Ea.P p = Ea.params(sp, id);
-            return fmt(p.adx) + "," + p.max + "," + fmt(p.p3) + "," + fmt(p.p4) + "," + ((id.equals(Ea.BR) || id.equals(Ea.TP)) ? fmt(p.p5) : "");
+            return fmt(p.adx) + "," + p.max + "," + fmt(p.p3) + "," + fmt(p.p4) + "," + ((id.equals(Ea.BR) || id.equals(Ea.TP) || id.equals(Ea.SM)) ? fmt(p.p5) : "");
         }
         if ("sk".equals(id)) {
             return sp.getString("sk_as", "0") + "," + sp.getString("sk_ae", "7") + "," + sp.getString("sk_sh", "7") + "," + sp.getString("sk_eh", "11") + "," + sp.getString("sk_buf", "0.25");
@@ -39,6 +39,7 @@ public class Cfg {
                 ed.putString(id + "_p4", fmt(Ea.cleanP4(id, d(dd, Ea.defP4(id)))));
                 if (id.equals(Ea.BR)) ed.putString(id + "_p5", fmt(Ea.cleanP5(d(e, 5))));
                 if (id.equals(Ea.TP)) ed.putString(id + "_p5", fmt(Ea.cleanTpDay(d(e, 2))));
+                if (id.equals(Ea.SM)) ed.putString(id + "_p5", fmt(Ea.cleanSmB(d(e, 1))));
             }
         } else if ("sk".equals(id)) {
             ed.putString("sk_as", String.valueOf((int) Math.max(0, Math.min(23, d(a, 0)))));
