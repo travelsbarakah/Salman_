@@ -85,9 +85,13 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 </div>
 
 <div id="p_hist" class="page">
- <button class="bn" style="font-size:16px;padding:12px" onclick="Bot.history()">Refresh history</button>
- <div class="mut c" id="htot"></div>
- <div id="hlist"><div class="mut c">Tap Refresh (account must be connected)</div></div>
+ <div class="row" style="margin-bottom:8px"><div class="chip on" id="hv_l" onclick="hView('l')">Deriv list</div><div class="chip" id="hv_c" onclick="hView('c')">Calendar</div></div>
+ <div id="h_list">
+  <button class="bn" style="font-size:16px;padding:12px" onclick="Bot.history()">Refresh history</button>
+  <div class="mut c" id="htot"></div>
+  <div id="hlist"><div class="mut c">Tap Refresh (account must be connected)</div></div>
+ </div>
+ <div id="h_cal" style="display:none"></div>
 </div>
 
 <div id="p_bot" class="page">
@@ -284,7 +288,7 @@ function goBack(){
  if(page==='test'&&tview==='det'){tBack();return true}
  if(navH.length){var p=navH.pop();tab(p);navH.pop();return true}
  return false}
-function tab(n){if(n==='bot'&&page!=='bot'&&sview==='det'){sview='list';applyMode=false}if(n!==page){navH.push(page);if(navH.length>20)navH.shift()}page=n;['trade','acc','hist','test','bot','set'].forEach(function(x){$('p_'+x).style.display=x===n?'block':'none';$('n_'+x).className=x===n?'on':''});if(n==='trade')setTimeout(draw,50);if(n==='bot'){ref();if(sview==='bv')setTimeout(function(){BV.paint()},60)}if(n==='hist'&&acct)Bot.history();if(n==='test')testOpen();if(n==='set')$('s_dlim').value=Bot.lim()}
+function tab(n){if(n==='bot'&&page!=='bot'&&sview==='det'){sview='list';applyMode=false}if(n!==page){navH.push(page);if(navH.length>20)navH.shift()}page=n;['trade','acc','hist','test','bot','set'].forEach(function(x){$('p_'+x).style.display=x===n?'block':'none';$('n_'+x).className=x===n?'on':''});if(n==='trade')setTimeout(draw,50);if(n==='bot'){ref();if(sview==='bv')setTimeout(function(){BV.paint()},60)}if(n==='hist'&&acct)Bot.history();if(n==='hist'&&hv==='c')calDraw();if(n==='test')testOpen();if(n==='set')$('s_dlim').value=Bot.lim()}
 
 function chips(){
  $('syms').innerHTML=SYMS.map(function(s){return '<div class="chip'+(s[0]===sym?' on':'')+'" onclick="pickSym(\''+s[0]+'\')">'+s[1]+'</div>'}).join('');
@@ -379,6 +383,53 @@ function onTrd(m){
  else if(t==='sell'){toast('Close sent')}
  else if(t==='contract_update'){toast('SL / TP updated')}
  else if(t==='profit_table'){renderHist(m.profit_table)}
+}
+
+// ---------- update 23: profit and loss calendar (closed trades the bots placed, days in India time)
+var hv='l',cal={y:-1,m:0,f:'',d:0},calNm=[];
+var CAL_MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function hView(v){hv=v;$('hv_l').className='chip'+(v==='l'?' on':'');$('hv_c').className='chip'+(v==='c'?' on':'');$('h_list').style.display=v==='l'?'block':'none';$('h_cal').style.display=v==='c'?'block':'none';if(v==='c')calDraw()}
+function calFm(v){return (v>=0?'+':'')+v.toFixed(2)}
+function calData(){var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
+ return a.filter(function(x){return x.state==='closed'&&Number(x.closeT)>0}).map(function(x){var d=new Date((Number(x.closeT)+19800)*1000);
+  return {n:String(x.s||'?'),p:Number(x.profit)||0,y:d.getUTCFullYear(),m:d.getUTCMonth(),d:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes(),side:String(x.side||''),sym:x.sym||''}})}
+function calMove(k){cal.m+=k;if(cal.m<0){cal.m=11;cal.y--}if(cal.m>11){cal.m=0;cal.y++}cal.d=0;calDraw()}
+function calFilt(i){var n=i<0?'':calNm[i];cal.f=(cal.f===n)?'':n;cal.d=0;calDraw()}
+function calDay(d){cal.d=(cal.d===d)?0:d;calDraw()}
+function calDraw(){
+ var box=$('h_cal');if(!box)return;
+ if(cal.y<0){var nw=new Date(Date.now()+19800000);cal.y=nw.getUTCFullYear();cal.m=nw.getUTCMonth()}
+ var all=calData(),mon=all.filter(function(t){return t.y===cal.y&&t.m===cal.m});
+ var by={};mon.forEach(function(t){var o=by[t.n]||(by[t.n]={n:t.n,p:0,c:0,w:0});o.p+=t.p;o.c++;if(t.p>0)o.w++});
+ var rk=Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){return b.p-a.p});
+ calNm=rk.map(function(r){return r.n});
+ var sel=cal.f?mon.filter(function(t){return t.n===cal.f}):mon;
+ var dn={},dc={},net=0,wins=0;
+ sel.forEach(function(t){dn[t.d]=(dn[t.d]||0)+t.p;dc[t.d]=(dc[t.d]||0)+1;net+=t.p;if(t.p>0)wins++});
+ var mx=0,best=null,worst=null;
+ Object.keys(dn).forEach(function(k){var v=dn[k];mx=Math.max(mx,Math.abs(v));if(best===null||v>dn[best])best=k;if(worst===null||v<dn[worst])worst=k});
+ var first=(new Date(Date.UTC(cal.y,cal.m,1)).getUTCDay()+6)%7,dim=new Date(Date.UTC(cal.y,cal.m+1,0)).getUTCDate();
+ var h='<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><div class="chip" onclick="calMove(-1)">&#9664;</div><b>'+CAL_MN[cal.m]+' '+cal.y+'</b><div class="chip" onclick="calMove(1)">&#9654;</div></div>';
+ h+='<div class="card '+(net>=0?'win':'loss')+'"><div class="r1"><b>'+(cal.f?esc(cal.f):'All strategies')+'</b><span class="pl '+(net>=0?'g':'r')+'">'+calFm(net)+' '+esc(ccy)+'</span></div><div class="mut">'+sel.length+' closed trades'+(sel.length?', '+wins+' won ('+Math.round(wins*100/sel.length)+' %)':'')+(best!==null?'. Best day '+best+': '+calFm(dn[best])+'. Worst day '+worst+': '+calFm(dn[worst]):'')+'</div></div>';
+ h+='<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0;text-align:center">';
+ ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(function(x){h+='<div class="mut" style="font-size:11px">'+x+'</div>'});
+ for(var i=0;i<first;i++)h+='<div></div>';
+ for(var d=1;d<=dim;d++){
+  var on=dc[d]>0,v=dn[d]||0,al=0.25+0.55*Math.min(1,Math.abs(v)/(mx||1));
+  var bg=on?(v>=0?'rgba(46,160,67,'+al+')':'rgba(200,50,50,'+al+')'):'transparent';
+  h+='<div onclick="calDay('+d+')" style="min-height:52px;border-radius:8px;padding:3px 2px;background:'+bg+';border:'+(cal.d===d?'2px solid #3b82f6':'1px solid var(--line)')+';font-size:11px"><div style="opacity:'+(on?1:0.5)+'">'+d+'</div>'+(on?'<b style="font-size:11px">'+calFm(v)+'</b>':'')+'</div>';
+ }
+ h+='</div>';
+ if(cal.d){
+  var ts=sel.filter(function(t){return t.d===cal.d}).sort(function(a,b){return (a.h*60+a.mi)-(b.h*60+b.mi)});
+  h+='<h3>'+cal.d+' '+CAL_MN[cal.m]+'</h3>'+(ts.length?ts.map(function(t){var hh=(t.h<10?'0':'')+t.h+':'+(t.mi<10?'0':'')+t.mi;
+   return '<div class="card '+(t.p>=0?'win':'loss')+'"><div class="r1"><b>'+esc(t.side)+' '+esc(symName(t.sym))+'</b><span class="pl '+(t.p>=0?'g':'r')+'">'+calFm(t.p)+'</span></div><div class="mut">'+esc(t.n)+', closed '+hh+' India time</div></div>'}).join(''):'<div class="mut c">No closed trades on this day'+(cal.f?' for this strategy':'')+'</div>');
+ }
+ h+='<h3>Strategies this month (tap one to filter the calendar)</h3>';
+ h+=rk.length?'<div class="card'+(cal.f===''?' win':'')+'" onclick="cal.f=\'\';cal.d=0;calDraw()"><div class="r1"><b>All strategies</b><span class="mut">'+mon.length+' trades</span></div></div>'+rk.map(function(r,i){
+   return '<div class="card '+(r.p>=0?'win':'loss')+'" style="'+(cal.f===r.n?'outline:2px solid #3b82f6':'')+'" onclick="calFilt('+i+')"><div class="r1"><b>'+esc(r.n)+'</b><span class="pl '+(r.p>=0?'g':'r')+'">'+calFm(r.p)+'</span></div><div class="mut">'+r.c+' trades, '+r.w+' won ('+Math.round(r.w*100/r.c)+' %)</div></div>'}).join(''):'<div class="mut c">No closed trades this month</div>';
+ h+='<div class="mut" style="margin-top:8px">Shows the closed trades the bots placed, as saved on this phone (the last 400; deleting a bot deletes its trades). Manual trades from the Chart tab are not included. Days use India time, like the daily loss limit. Profit is what Deriv reported for the trade.</div>';
+ box.innerHTML=h;
 }
 function renderOpens(){
  var ids=Object.keys(opens);
