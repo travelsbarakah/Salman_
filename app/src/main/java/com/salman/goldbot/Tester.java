@@ -15,11 +15,13 @@ import java.util.*;
  *   r12   = fixed stop loss and take profit 1:2
  *   trail = stop loss that trails behind the lowest low (buy) or highest high (sell) of the last 3 candles
  *   c3    = exit at the close after 3 same-colour candles in a row in the trade direction, while in profit
- * The start stop always comes from the strategy. No spread, fees or slippage.
+ * The start stop always comes from the strategy. Update 22: every trade pays the commission read from Deriv
+ * (Cost.java) plus the user's extra cost, and a trade is closed at a loss equal to the stake (stop-out).
+ * Still no spread or slippage.
  */
 public class Tester {
     static final String OWN = "own", R12 = "r12", TRAIL = "trail", C3 = "c3", TC3 = "tc3";
-    static final int R_SL = 1, R_TP = 2, R_TRAIL = 3, R_C3 = 4, R_EA = 5, R_SAFE = 6, R_EASTOP = 7;
+    static final int R_SL = 1, R_TP = 2, R_TRAIL = 3, R_C3 = 4, R_EA = 5, R_SAFE = 6, R_EASTOP = 7, R_SO = 8;
     static final int MAX_JOBS = 120, MAX_TRADES_SAVED = 3000, MAX_RECORDS = 200;
     static final Object LOCK = new Object();
 
@@ -82,6 +84,7 @@ public class Tester {
             case R_EA: return "EA exit rule";
             case R_SAFE: return "Safety stop (Deriv)";
             case R_EASTOP: return "EA stop";
+            case R_SO: return "Stop-out (loss = stake)";
             default: return "";
         }
     }
@@ -263,6 +266,7 @@ public class Tester {
         double stake = dd(sp.getString("stake", "10"), 10);
         double mult = dd(sp.getString("mult", "100"), 100);
         double lim = dd(sp.getString("lim", "30"), 30);
+        final double comm = Cost.perTrade(sp, sym, stake, mult);   // update 22: dollars paid on every trade
         double adxMin = dd(sp.getString(Strat.key("adx", tf), "20"), 20);
         double atrMin = dd(sp.getString(Strat.key("atr", tf), Strat.defAtr(tf)), 1);
         int sh = sp.getInt("sh", 7), eh = sp.getInt("eh", 20);
@@ -352,9 +356,15 @@ public class Tester {
                         }
                     }
                 }
+                if (Double.isNaN(ex) && mult > 0) {
+                    // update 22: Deriv closes a multiplier when the loss reaches the stake (stop-out)
+                    double so = t.buy ? t.entry * (1 - 1.0 / mult) : t.entry * (1 + 1.0 / mult);
+                    if (t.buy ? l[i] <= so : h[i] >= so) { ex = so; why = R_SO; }
+                }
                 if (Double.isNaN(ex)) continue;
-                double pl = (why == R_SAFE) ? -ps.slUsd : Ea.plAt(t, ex, stake, mult);
-                pl = r2(pl);
+                double pl = (why == R_SAFE) ? -ps.slUsd : (why == R_SO) ? -stake : Ea.plAt(t, ex, stake, mult);
+                if (pl < -stake) pl = -stake;
+                pl = r2(pl - comm);
                 long xd = ep[i] / 86400L;
                 Double old = dayP.get(xd);
                 dayP.put(xd, (old == null ? 0 : old) + pl);
@@ -501,6 +511,13 @@ public class Tester {
         // settings used (text lines) and the flags that were switched off
         JSONArray set = new JSONArray();
         set.put("Stake $" + fn(stake) + ", multiplier x" + fn(mult));
+        {
+            double cr = Cost.rate(sp, d.sym, mult), xc = Cost.extra(sp), cp = Cost.perTrade(sp, d.sym, stake, mult);
+            set.put(Double.isNaN(cr) ? "Commission: NOT read from Deriv yet, 0 used (Test page > 6. Broker costs)"
+                    : "Commission " + fn(Math.round(cr * 1000000.0) / 10000.0) + " % of stake x multiplier = $" + fn(Math.round(stake * mult * cr * 10000.0) / 10000.0) + " per trade");
+            if (xc > 0) set.put("Extra cost $" + fn(xc) + " per trade");
+            set.put("Stop-out: a trade closes when its loss reaches the stake. Every trade pays $" + fn(Math.round(cp * 10000.0) / 10000.0) + " (guess: charged on top of the profit or loss)");
+        }
         if (sp.getBoolean(j.sid + "_cc", false)) set.put("Candle filter: ON (the signal candle must close in the signal direction)");
         if (sp.getBoolean(j.sid + "_rev", false)) set.put("Reverse Logic: ON (every BUY signal traded as SELL and every SELL as BUY)");
         set.put(lim > 0 ? "Daily loss limit $" + fn(lim) : "Daily loss limit: none");
@@ -562,7 +579,7 @@ public class Tester {
         det.put("tl", tl);
         det.put("cut", from > 0);
         JSONArray rn = new JSONArray();
-        for (int i = 0; i <= R_EASTOP; i++) rn.put(reasonName(i));
+        for (int i = 0; i <= R_SO; i++) rn.put(reasonName(i));
         det.put("reasons", rn);
 
         Rec r = new Rec();

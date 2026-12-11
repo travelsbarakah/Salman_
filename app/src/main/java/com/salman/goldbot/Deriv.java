@@ -34,6 +34,68 @@ public class Deriv {
 
     public Deriv(Out o) { out = o; }
 
+    // update 22: broker costs. Commission is read from Deriv's own quote and kept by Cost.
+    static android.content.SharedPreferences costSp;
+    final Map<Integer, JSONObject> quotes = new HashMap<Integer, JSONObject>();
+
+    static double numOf(Object v) {
+        if (v == null || v == JSONObject.NULL) return Double.NaN;
+        if (v instanceof Number) return ((Number) v).doubleValue();
+        try { return Double.parseDouble(String.valueOf(v).trim()); } catch (Exception e) { return Double.NaN; }
+    }
+
+    /** asks Deriv for a price quote only (no buy) to read the commission */
+    public void quote(String symbol, double stake, double mult) {
+        if (!ready()) return;
+        try {
+            JSONObject p = new JSONObject();
+            int id = nextId();
+            p.put("proposal", 1);
+            p.put("amount", num(stake));
+            p.put("basis", "stake");
+            p.put("contract_type", "MULTUP");
+            p.put("currency", cur);
+            p.put("multiplier", num(mult));
+            p.put("underlying_symbol", clean(symbol));
+            p.put("req_id", id);
+            JSONObject q = new JSONObject();
+            q.put("sym", symbol);
+            q.put("stake", stake);
+            q.put("mult", mult);
+            synchronized (quotes) { quotes.put(Integer.valueOf(id), q); }
+            trd.send(p.toString());
+        } catch (Exception e) {
+            out.emit("err", "Quote error: " + e.getMessage());
+        }
+    }
+
+    void onQuote(JSONObject qd, JSONObject m) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("sym", qd.getString("sym"));
+            o.put("stake", qd.getDouble("stake"));
+            o.put("mult", qd.getDouble("mult"));
+            JSONObject er = m.optJSONObject("error"), pr = m.optJSONObject("proposal");
+            if (er != null || pr == null) {
+                o.put("ok", false);
+                o.put("err", er != null ? er.optString("message", "Deriv refused the quote") : "No answer from Deriv");
+            } else {
+                double comm = numOf(pr.opt("commission"));
+                if (Double.isNaN(comm)) { o.put("ok", false); o.put("err", "Deriv sent no commission for this quote"); }
+                else {
+                    o.put("ok", true);
+                    o.put("commission", comm);
+                    double ask = numOf(pr.opt("ask_price"));
+                    if (!Double.isNaN(ask)) o.put("ask", ask);
+                    Cost.learn(costSp, qd.getString("sym"), qd.getDouble("mult"), qd.getDouble("stake"), comm);
+                }
+            }
+            out.emit("cost", o.toString());
+        } catch (Exception e) {
+            out.emit("err", "Quote error: " + e.getMessage());
+        }
+    }
+
     public void setCreds(String app, String token) {
         appId = app == null ? "" : app.trim();
         pat = token == null ? "" : token.trim();
@@ -238,11 +300,16 @@ public class Deriv {
             JSONObject m = new JSONObject(t);
             String mt = m.optString("msg_type", "");
             int rid = m.optInt("req_id", 0);
+            JSONObject qd = null;
+            if (rid > 0) synchronized (quotes) { qd = quotes.remove(Integer.valueOf(rid)); }
+            if (qd != null) { onQuote(qd, m); return; }
             if (mt.equals("proposal") && rid > 0) {
                 JSONObject pr = m.optJSONObject("proposal");
                 JSONObject pd;
                 synchronized (pend) { pd = pend.remove(Integer.valueOf(rid)); }
                 if (pr != null && pd != null && m.optJSONObject("error") == null) {
+                    double cm = numOf(pr.opt("commission"));      // update 22: every real order also teaches the commission
+                    if (!Double.isNaN(cm)) Cost.learn(costSp, pd.optString("underlying_symbol", ""), pd.optDouble("multiplier", 0), pd.optDouble("amount", 0), cm);
                     JSONObject b = new JSONObject();
                     b.put("buy", pr.getString("id"));
                     b.put("price", pr.getDouble("ask_price"));

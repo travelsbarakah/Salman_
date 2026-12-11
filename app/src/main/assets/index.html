@@ -183,6 +183,11 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
   <h3>5. Past days</h3>
   <div class="row" id="t_days"></div>
   <div class="mut" id="t_lims" style="margin-bottom:10px"></div>
+  <h3>6. Broker costs (Deriv)</h3>
+  <div class="mut" style="margin-bottom:6px">Every test trade pays the commission Deriv charges, and a trade closes at a loss equal to your stake (stop-out). The commission is read from Deriv's own price quote for your stake and multiplier, so connect an account first (Demo is fine). Tests charge nothing until you read it.</div>
+  <div id="t_cost" class="mut" style="margin-bottom:6px"></div>
+  <div class="row"><div class="chip" onclick="cRead()">Read commission from Deriv</div></div>
+  <div class="grid" style="margin-bottom:10px"><div><label>Extra cost per trade $ (spread or slippage guess, 0 = none)</label><input id="c_x" type="number" inputmode="decimal" oninput="Bot.setXcost(this.value)"></div><div><label>Commission % override (empty = use the Deriv value)</label><input id="c_m" type="number" inputmode="decimal" oninput="Bot.setCman(this.value)"></div></div>
   <button class="bg" id="t_go" style="font-size:18px" onclick="tGo()">CHOOSE WHAT TO TEST</button>
   <div id="t_prog" style="display:none;margin-top:10px" class="card">
    <b id="t_plab">Working...</b>
@@ -414,6 +419,7 @@ function onEv(ch,s){
  else if(ch==='accounts')onAccounts(m);
  else if(ch==='err')toast(m,true);
  else if(ch==='tc')onTc(m);
+ else if(ch==='cost')cOnEv(m);
  else if(ch==='upd')onUpd(m);
  else if(ch==='status'){var p=String(m).split('|');if(p[0]==='trade'){link=p[1];showAcct()}}
 }
@@ -719,7 +725,16 @@ function testRender(){
   var ci={};try{ci=JSON.parse(j.a?Bot.cacheInfoSym(j.a,j.tf):Bot.cacheInfo(j.s,j.tf))}catch(e){}
   lines.push(symName(sy)+' '+tfName(j.tf)+': '+(ci.count?(ci.count+' candles saved (about '+ci.days+' days)'):'nothing saved yet, the first test downloads it'))});
  $('t_data').textContent=lines.length?lines.join('. '):'Candles are downloaded and saved by the first test. Later tests only add the newest ones.';
+ cRender();
 }
+function cRead(){Bot.readCosts();toast('Asking Deriv for prices...')}
+function cRender(){var a=[];try{a=JSON.parse(Bot.costInfo())}catch(e){}
+ var h=a.length?a.map(function(o){return esc(symName(o.sym))+' x'+o.mult+': commission '+(Math.round(o.rate*1000000)/10000)+' % of stake x multiplier ($'+(Math.round(o.comm*10000)/10000)+' on a $'+o.stake+' stake)'+(o.flag==='1'?' - the same rate at two stakes, so the guess holds':o.flag==='2'?' - NOT proportional to the stake, tests use the last rate read':'')}).join('<br>'):'Not read yet.';
+ var t=$('t_cost');if(t)t.innerHTML=h;
+ var x=$('c_x'),m=$('c_m');
+ if(x&&document.activeElement!==x){var v=Bot.xcost();x.value=(v==='0'||v==='0.0')?'':v}
+ if(m&&document.activeElement!==m)m.value=Bot.cman()}
+function cOnEv(m){if(m&&m.ok)cRender();else if(m)toast(symName(m.sym)+' x'+m.mult+': '+m.err,true)}
 function tGo(){
  var jobs=tJobs();
  if(!jobs.length){toast('Choose a strategy, a time frame and an exit option',true);return}

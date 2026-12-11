@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         sp = getSharedPreferences("bot", 0);
+        Deriv.costSp = sp;
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
@@ -338,6 +339,20 @@ public class MainActivity extends Activity {
             String id = B();
             Cfg.save(ed, id, id.equals("ea") ? P().getInt("tf", 900) : 0, a, b, c, dd, e);
             ed.apply();
+        }
+        // update 22: broker costs for the tests
+        @JavascriptInterface public void readCosts() {
+            double st = d(sp.getString("stake", "10"), 10), mu = d(sp.getString("mult", "100"), 100);
+            String[] ss = new String[]{Ea.GOLD, Ea.BTC, Ea.ETH};
+            for (int q = 0; q < ss.length; q++) { dv.quote(ss[q], st, mu); dv.quote(ss[q], st * 2, mu); }
+        }
+        @JavascriptInterface public String costInfo() { return Cost.info(sp); }
+        @JavascriptInterface public String xcost() { return sp.getString("xcost", "0"); }
+        @JavascriptInterface public void setXcost(String v) { sp.edit().putString("xcost", String.valueOf(Math.max(0, d(v, 0)))).apply(); }
+        @JavascriptInterface public String cman() { return sp.getString("cman", ""); }
+        @JavascriptInterface public void setCman(String v) {
+            if (v == null || v.trim().length() == 0) sp.edit().remove("cman").apply();
+            else sp.edit().putString("cman", String.valueOf(Math.max(0, d(v, 0)))).apply();
         }
         // update 16: several bots of one strategy
         @JavascriptInterface public String newBot(String src) { return Bots.create(sp, src); }
