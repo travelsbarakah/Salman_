@@ -20,6 +20,9 @@ public class Ea {
     static final String TP = "tp", TD = "td";
     // update 21: SMC (H1 structure bias, liquidity sweep, change of character, order block / fair value gap, discount / premium, kill zone)
     static final String SM = "sm";
+    // update 25: Confluence Engine V1 and V2 (the all-assets TradingView indicators): score of 5 confirmations + pullback or Supertrend flip
+    static final String C1 = "c1", C2 = "c2";
+    static boolean isCf(String id) { return C1.equals(id) || C2.equals(id); }
     static final int SM_FROM = 7, SM_TO = 17, SM_WAIT = 20, SM_RETRACE = 30, SM_RECLAIM = 3, SM_H1R = 2;
     static final int TP_H1 = 3600, TP_MIN = 200, TP_FROM = 7, TP_TO = 20, TD_EXPIRE = 40, TD_PUSHWIN = 10;
     static final double BO_SQ = 5.0, BO_BODY = 0.6, BO_BUF = 0.1, BO_STRONG = 0.7;
@@ -33,7 +36,7 @@ public class Ea {
 
     static boolean isEa(String id) { return SB.equals(id) || SN.equals(id) || BB.equals(id); }
 
-    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id) || BO.equals(id) || TP.equals(id) || TD.equals(id) || SM.equals(id); }
+    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id) || BO.equals(id) || TP.equals(id) || TD.equals(id) || SM.equals(id) || isCf(id); }
 
     /** true for every strategy that runs through this class (the 3 EA ones and the 6 added in update 12) */
     static boolean isNew(String id) { return isEa(id) || isStd(id); }
@@ -49,6 +52,8 @@ public class Ea {
         if (TP.equals(id)) return "Trend Pullback (H1 + ADX)";
         if (TD.equals(id)) return "3 Candle Top Down";
         if (SM.equals(id)) return "SMC (Sweep + CHoCH + OB / FVG)";
+        if (C1.equals(id)) return "Confluence Engine V1";
+        if (C2.equals(id)) return "Confluence Engine V2";
         return SB.equals(id) ? "Strict_1_Min_BTC" : SN.equals(id) ? "Sniper" : "BB_BuySell_EA_v2";
     }
 
@@ -70,7 +75,7 @@ public class Ea {
     }
 
     static int tf(SharedPreferences sp, String id) {
-        int dflt = TP.equals(id) ? 900 : (TD.equals(id) || SM.equals(id)) ? 300 : 60;   // update 20: Trend Pullback runs on M15, 3 Candle Top Down on M5
+        int dflt = (TP.equals(id) || isCf(id)) ? 900 : (TD.equals(id) || SM.equals(id)) ? 300 : 60;   // update 20: Trend Pullback runs on M15, 3 Candle Top Down on M5
         int g = sp.getInt(id + "_tf", dflt);
         return (g == 60 || g == 300 || g == 900) ? g : dflt;
     }
@@ -91,7 +96,7 @@ public class Ea {
         P p = new P();
         p.adx = num(sp, id + "_adx", SM.equals(id) ? 0 : 20);   // SMC: ADX minimum 0 = the ADX flag always passes
         p.max = (int) Math.max(0, Math.min(20, num(sp, id + "_max", 0)));   // 0 = no limit (update 14)
-        if (isStd(id)) { p.p3 = cleanP3(id, num(sp, id + "_p3", defP3(id))); p.p4 = cleanP4(id, num(sp, id + "_p4", defP4(id))); p.p5 = TP.equals(id) ? cleanTpDay(num(sp, id + "_p5", 2)) : SM.equals(id) ? cleanSmB(num(sp, id + "_p5", 1)) : cleanP5(num(sp, id + "_p5", 5)); }
+        if (isStd(id)) { p.p3 = cleanP3(id, num(sp, id + "_p3", defP3(id))); p.p4 = cleanP4(id, num(sp, id + "_p4", defP4(id))); p.p5 = TP.equals(id) ? cleanTpDay(num(sp, id + "_p5", 2)) : SM.equals(id) ? cleanSmB(num(sp, id + "_p5", 1)) : C2.equals(id) ? cleanCfSpike(num(sp, id + "_p5", 2)) : cleanP5(num(sp, id + "_p5", 5)); }
         else if (SB.equals(id)) { p.p3 = num(sp, id + "_p3", 50); p.p4 = num(sp, id + "_p4", 1000); }
         else if (SN.equals(id)) { p.p3 = Math.max(1, num(sp, id + "_p3", 5)); p.p4 = Math.max(0.1, num(sp, id + "_p4", 2.8)); }
         else { p.p3 = Math.max(1, num(sp, id + "_p3", 3)); p.p4 = 0; }
@@ -101,11 +106,11 @@ public class Ea {
     // ------------------------------------------------------------ settings of the six strategies added in update 12
 
     static double defP3(String id) {
-        return RS.equals(id) ? 30 : ST.equals(id) ? 10 : DN.equals(id) ? 20 : MC.equals(id) ? 5 : PA.equals(id) ? 20 : BO.equals(id) ? 30 : TP.equals(id) ? 5 : TD.equals(id) ? 1 : SM.equals(id) ? 3 : 0;
+        return RS.equals(id) ? 30 : ST.equals(id) ? 10 : DN.equals(id) ? 20 : MC.equals(id) ? 5 : PA.equals(id) ? 20 : BO.equals(id) ? 30 : TP.equals(id) ? 5 : TD.equals(id) ? 1 : SM.equals(id) ? 3 : isCf(id) ? 4 : 0;
     }
 
     static double defP4(String id) {
-        return RS.equals(id) ? 0.5 : ST.equals(id) ? 3 : DN.equals(id) ? 2 : MC.equals(id) ? 0.5 : PA.equals(id) ? 0.5 : BO.equals(id) ? 1.5 : TP.equals(id) ? 0.5 : TD.equals(id) ? 0.1 : SM.equals(id) ? 0.3 : 8;
+        return RS.equals(id) ? 0.5 : ST.equals(id) ? 3 : DN.equals(id) ? 2 : MC.equals(id) ? 0.5 : PA.equals(id) ? 0.5 : BO.equals(id) ? 1.5 : TP.equals(id) ? 0.5 : TD.equals(id) ? 0.1 : SM.equals(id) ? 0.3 : isCf(id) ? 4 : 8;
     }
 
     static double cleanP3(String id, double v) {
@@ -118,6 +123,7 @@ public class Ea {
         if (TP.equals(id)) return Math.max(2, Math.min(50, Math.rint(v)));       // stop behind the last N candles
         if (TD.equals(id)) return Math.max(0.3, Math.min(10, v));                // push size in x ATR
         if (SM.equals(id)) return Math.max(2, Math.min(10, Math.rint(v)));       // swing size: candles each side
+        if (isCf(id)) return Math.max(1, Math.min(5, Math.rint(v)));             // minimum score (of 5)
         return v >= 0.5 ? 1 : 0;       // BR: 1 = wait for the trend to flip after the signal
     }
 
@@ -126,9 +132,13 @@ public class Ea {
         if (ST.equals(id)) return Math.max(0.5, Math.min(10, v));
         if (DN.equals(id)) return Math.max(0.1, Math.min(10, v));
         if (BO.equals(id)) return Math.max(0.5, Math.min(10, v));
+        if (isCf(id)) return Math.max(2, Math.min(12, Math.rint(v)));                    // higher time frame = chart x
         if (TP.equals(id) || TD.equals(id) || SM.equals(id)) return Math.max(0, Math.min(5, v));   // stop buffer in x ATR
         return Math.max(1, Math.min(20, v));   // BR: trend bandwidth
     }
+
+    /** Confluence Engine V2: skip when ATR is above this many times its 50 candle average (news spikes) */
+    static double cleanCfSpike(double v) { return Math.max(1, Math.min(5, v)); }
 
     /** SMC: 1 = the H1 structure must agree with the trade, 0 = ignore it */
     static double cleanSmB(double v) { return v >= 0.5 ? 1 : 0; }
@@ -147,6 +157,7 @@ public class Ea {
         }
         if (TD.equals(id)) return Math.max(500, Math.min(5000, 3 * 86400 / tf + 60));
         if (SM.equals(id)) return Math.max(500, Math.min(5000, 60 * (Math.max(TP_H1, tf) / tf) + 60));
+        if (isCf(id)) return Math.max(500, Math.min(5000, 400 * (int) p.p4 + 60));       // 400 higher time frame bars
         if (BO.equals(id)) {
             int T = Math.max(BO_HTF, tf);
             return Math.max(500, Math.min(5000, (BO_HLEN + 12) * (T / tf) + (int) p.p3 + 60));
@@ -163,6 +174,7 @@ public class Ea {
         if (TP.equals(id)) return (long) (TP_MIN + 200) * (Math.max(TP_H1, tf) / tf) + 260;
         if (TD.equals(id)) return 3L * 86400L / tf + 260;
         if (SM.equals(id)) return 60L * (Math.max(TP_H1, tf) / tf) + 260;
+        if (isCf(id)) return 240L * 12L + 260;       // worst case: higher time frame = chart x 12, 240 bars (the trend is known after 200)
         return 260;
     }
 
@@ -175,6 +187,7 @@ public class Ea {
         if (PA.equals(id)) return "Support / resistance over " + (int) p.p3 + " candles, stop buffer " + fn(p.p4) + " x ATR";
         if (TP.equals(id)) return "H1 EMA50 vs EMA200 sets the side (needs 200 H1 bars of history), pullback to the chart EMA20 within the last 3 candles, engulfing candle closing back on the trend side of EMA20, only " + TP_FROM + ":00 to " + TP_TO + ":00 UTC, stop behind the last " + (int) p.p3 + " candles plus " + fn(p.p4) + " x ATR, most " + (p.p5 > 0 ? fn(p.p5) : "no limit of") + " signals per UTC day (take profit 1:2 from the exit choice)";
         if (TD.equals(id)) return "Daily bias: previous UTC day high or low swept and closed back inside (long after a low sweep, short after a high sweep); the last 1H candle must have closed in the half that agrees; then a push of at least " + fn(p.p3) + " x ATR away from the last opposite coloured candle (that candle is the order block); entry when price comes back into the order block; stop beyond the order block plus " + fn(p.p4) + " x ATR (take profit 1:2 from the exit choice)";
+        if (isCf(id)) return "Score of 5 confirmations (EMA50 above / below EMA200 with price on that side, higher time frame = chart x " + (int) p.p4 + " trend, trending market: ADX above " + fn(p.adx) + " and efficiency ratio above 0.25, RSI side of 50, Supertrend 10 / 3 direction) must be at least " + (int) p.p3 + ", plus a trigger: pullback to EMA20 that closes back in the trend direction, or a Supertrend flip; skips wild candles (range above 3 x ATR)" + (C2.equals(id) ? " and news spikes (ATR above " + fn(p.p5) + " x its 50 candle average)" : "") + "; stop behind the last 5 candles plus 0.3 x ATR (at least 0.5 x ATR, trade skipped if bigger than 3 x ATR); take profit 1:2 from the exit choice";
         if (SM.equals(id)) return "H1 structure (higher highs and higher lows = long, lower highs and lower lows = short; " + (p.p5 >= 0.5 ? "must agree" : "ignored") + "), swing size " + (int) p.p3 + " candles each side, liquidity sweep of the last swing low / high that closes back inside within " + SM_RECLAIM + " candles, then a close beyond the last swing high / low (change of character) within " + SM_WAIT + " candles, entry when price returns into the order block or fair value gap in the discount half (premium half for sells) within " + SM_RETRACE + " candles, only " + SM_FROM + ":00 to " + SM_TO + ":00 UTC, stop beyond the sweep extreme plus " + fn(p.p4) + " x ATR (take profit 1:2 from the exit choice)";
         if (BO.equals(id)) return "Breakout of the " + (int) p.p3 + " candle high or low (buffer 0.1 x ATR), candle body at least 0.6 x ATR, close in the outer 30 % of the candle, range under 5 x ATR, price on the right side of EMA50 and of the 15 min EMA50, at least 15 candles since the last signal, stop " + fn(p.p4) + " x ATR (take profit 1:2 from the exit choice)";
         return (p.p3 >= 0.5 ? "Waits for the trend to flip after the signal" : "Trades at once when the trend agrees") + ", trend bandwidth " + fn(p.p4) + ", trend time frame " + fn(p.p5) + " min (at least the chart time frame)";
@@ -207,6 +220,9 @@ public class Ea {
         double[] pdh, pdl, hph, hpl, hpc;
         // SMC: H1 structure bias (1 = higher highs and higher lows, -1 = lower highs and lower lows, 0 = mixed) of the last finished H1 bar
         int[] smB;
+        // Confluence Engine: higher time frame (chart x cfM) trend of the last finished bar: EMA50 vs EMA200 (1, -1, 0 = not known yet)
+        int[] cfH;
+        int cfM = -1;
     }
 
     static Ctx ctx(Strat.Ind x) { return ctx(x, null, 60); }
@@ -392,6 +408,33 @@ public class Ea {
         }
     }
 
+    /** Confluence Engine: trend on bars of (chart time frame x mult), same as the indicator's request.security of the previous finished bar. */
+    static void ensureCf(Ctx k, int mult) {
+        if (k.cfH != null && k.cfM == mult) return;
+        int n = k.x.n;
+        long[] ep = k.ep;
+        long T = (long) k.tf * mult;
+        double[] bc = new double[n + 1];
+        int[] bi = new int[n];
+        int b = -1;
+        long last = Long.MIN_VALUE;
+        for (int i = 0; i < n; i++) {
+            long bk = ep == null ? i / mult : ep[i] / T;
+            if (bk != last) { b++; last = bk; }
+            bc[b] = k.x.c[i];
+            bi[i] = b;
+        }
+        double[] cl = new double[b + 1];
+        for (int q = 0; q <= b; q++) cl[q] = bc[q];
+        double[] e50 = Strat.ema(cl, 50), e200 = Strat.ema(cl, 200);
+        k.cfH = new int[n];
+        for (int i = 0; i < n; i++) {
+            int pb = bi[i] - 1;
+            k.cfH[i] = pb >= TP_MIN ? (e50[pb] > e200[pb] ? 1 : e50[pb] < e200[pb] ? -1 : 0) : 0;
+        }
+        k.cfM = mult;
+    }
+
     /** SMC: H1 structure bias from the last two swing highs and swing lows (pivot = higher / lower than 2 H1 bars each side). */
     static void ensureSm(Ctx k) {
         if (k.smB != null) return;
@@ -487,7 +530,7 @@ public class Ea {
         Strat.Ind x = k.x;
         double[] o = x.o, h = x.h, l = x.l, c = x.c;
         r.entry = c[i];
-        boolean adxOk = x.ax[i] > p.adx;
+        boolean adxOk = isCf(id) || x.ax[i] > p.adx;     // Confluence Engine: ADX is part of the score, the flag always passes
         boolean extraOk = true;      // update 20: Trend Pullback day limit
         r.ok[ADX] = adxOk;
         r.nm[ADX] = "ADX above " + f(p.adx);
@@ -764,6 +807,43 @@ public class Ea {
                 r.dt[1] = st.smDir == 0 ? "no sweep set-up yet" : (st.smStage == 1 ? "sweep done at " + f(st.smExt) + ", waiting for a close beyond " + f(st.smBrk) : "zone " + f(st.smBot) + " to " + f(st.smTop) + ", waiting for price to return");
                 if (st.smDir != 0) r.sl = r.buy ? st.smExt - p.p4 * atr : st.smExt + p.p4 * atr;
                 else r.sl = r.buy ? l[i] - p.p4 * atr : h[i] + p.p4 * atr;
+            } else if (isCf(id)) {
+                // C1 / C2: Confluence Engine (copy of the TradingView indicators V1 and V2)
+                boolean v2 = C2.equals(id);
+                int mult = (int) p.p4, minSc = (int) p.p3;
+                ensureCf(k, mult);
+                ensureSt(k, 10, 3.0);
+                int ht = k.cfH[i], sd = k.stDir[i];
+                double ef = x.E50[i], es = E[i], rsv = k.rsi[i], e20 = x.E20[i];
+                double den = 0;
+                for (int q = i - 9; q <= i; q++) den += Math.abs(c[q] - c[q - 1]);
+                double er = den > 0 ? Math.abs(c[i] - c[i - 10]) / den : 0;
+                boolean regime = x.ax[i] > p.adx && er > 0.25;
+                int scL = (ef > es && c[i] > es ? 1 : 0) + (ht == 1 ? 1 : 0) + (regime ? 1 : 0) + (rsv > 50 ? 1 : 0) + (sd == 1 ? 1 : 0);
+                int scS = (ef < es && c[i] < es ? 1 : 0) + (ht == -1 ? 1 : 0) + (regime ? 1 : 0) + (rsv < 50 ? 1 : 0) + (sd == -1 ? 1 : 0);
+                double lo5 = l[i], hi5 = h[i];
+                for (int q = i - 4; q < i; q++) { lo5 = Math.min(lo5, l[q]); hi5 = Math.max(hi5, h[q]); }
+                boolean pullL = lo5 <= e20 && c[i] > e20 && c[i] > h[i - 1] && c[i] > o[i];
+                boolean pullS = hi5 >= e20 && c[i] < e20 && c[i] < l[i - 1] && c[i] < o[i];
+                boolean flipUp = sd == 1 && k.stDir[i - 1] == -1, flipDn = sd == -1 && k.stDir[i - 1] == 1;
+                boolean calm = (h[i] - l[i]) < 3 * atr;
+                double avgAtr = 0;
+                int cnt = 0;
+                for (int q = Math.max(0, i - 49); q <= i; q++) { avgAtr += x.atr[q]; cnt++; }
+                avgAtr /= Math.max(1, cnt);
+                if (v2) calm = calm && atr < p.p5 * avgAtr;
+                double slL = Math.min(lo5 - 0.3 * atr, c[i] - 0.5 * atr), slS = Math.max(hi5 + 0.3 * atr, c[i] + 0.5 * atr);
+                boolean buyOk = (pullL || flipUp) && scL >= minSc && calm && (c[i] - slL) <= 3 * atr;
+                boolean sellOk = (pullS || flipDn) && scS >= minSc && calm && (slS - c[i]) <= 3 * atr;
+                boolean goL = buyOk && !sellOk, goS = sellOk && !buyOk;
+                r.buy = goL ? true : goS ? false : scL != scS ? scL > scS : c[i] > es;
+                a = (r.buy ? scL : scS) >= minSc && calm;
+                b = r.buy ? goL : goS;
+                r.nm[0] = "Score " + (r.buy ? scL : scS) + " of 5 (needs " + minSc + ")" + (v2 ? ", market calm (no wild candle, no news spike)" : ", no wild candle");
+                r.dt[0] = "BUY " + scL + "/5  SELL " + scS + "/5  higher time frame " + (ht == 1 ? "UP" : ht == -1 ? "DOWN" : "not known yet") + "  RSI " + f(rsv) + "  ADX " + f(x.ax[i]) + "  efficiency " + f(er) + "  Supertrend " + (sd == 1 ? "UP" : "DOWN");
+                r.nm[1] = r.buy ? "Pullback to EMA20 closed back up, or Supertrend just turned up" : "Pullback to EMA20 closed back down, or Supertrend just turned down";
+                r.dt[1] = "pullback " + ((r.buy ? pullL : pullS) ? "yes" : "no") + "  Supertrend flip " + ((r.buy ? flipUp : flipDn) ? "yes" : "no") + "  stop distance " + f(r.buy ? c[i] - slL : slS - c[i]) + " (limit " + f(3 * atr) + ")";
+                r.sl = r.buy ? slL : slS;
             } else if (BO.equals(id)) {
                 // BO: Breakout Entry/Exit v2 Strict (TradingView). The entry rules only; stop and target come from the exit choice.
                 ensureBo(k);
