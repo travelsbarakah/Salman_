@@ -23,6 +23,8 @@ public class Ea {
     // update 25: Confluence Engine V1 and V2 (the all-assets TradingView indicators): score of 5 confirmations + pullback or Supertrend flip
     static final String C1 = "c1", C2 = "c2";
     static boolean isCf(String id) { return C1.equals(id) || C2.equals(id); }
+    // update 26: 18-Day MA Breakout (Inna Rosputnia's published system, MoneyShow 2022), daily candles built from the chart candles
+    static final String IB = "ib";
     static final int SM_FROM = 7, SM_TO = 17, SM_WAIT = 20, SM_RETRACE = 30, SM_RECLAIM = 3, SM_H1R = 2;
     static final int TP_H1 = 3600, TP_MIN = 200, TP_FROM = 7, TP_TO = 20, TD_EXPIRE = 40, TD_PUSHWIN = 10;
     static final double BO_SQ = 5.0, BO_BODY = 0.6, BO_BUF = 0.1, BO_STRONG = 0.7;
@@ -36,7 +38,7 @@ public class Ea {
 
     static boolean isEa(String id) { return SB.equals(id) || SN.equals(id) || BB.equals(id); }
 
-    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id) || BO.equals(id) || TP.equals(id) || TD.equals(id) || SM.equals(id) || isCf(id); }
+    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id) || BO.equals(id) || TP.equals(id) || TD.equals(id) || SM.equals(id) || isCf(id) || IB.equals(id); }
 
     /** true for every strategy that runs through this class (the 3 EA ones and the 6 added in update 12) */
     static boolean isNew(String id) { return isEa(id) || isStd(id); }
@@ -54,6 +56,7 @@ public class Ea {
         if (SM.equals(id)) return "SMC (Sweep + CHoCH + OB / FVG)";
         if (C1.equals(id)) return "Confluence Engine V1";
         if (C2.equals(id)) return "Confluence Engine V2";
+        if (IB.equals(id)) return "18-Day MA Breakout (Inna Rosputnia)";
         return SB.equals(id) ? "Strict_1_Min_BTC" : SN.equals(id) ? "Sniper" : "BB_BuySell_EA_v2";
     }
 
@@ -75,7 +78,7 @@ public class Ea {
     }
 
     static int tf(SharedPreferences sp, String id) {
-        int dflt = (TP.equals(id) || isCf(id)) ? 900 : (TD.equals(id) || SM.equals(id)) ? 300 : 60;   // update 20: Trend Pullback runs on M15, 3 Candle Top Down on M5
+        int dflt = (TP.equals(id) || isCf(id) || IB.equals(id)) ? 900 : (TD.equals(id) || SM.equals(id)) ? 300 : 60;   // update 20: Trend Pullback runs on M15, 3 Candle Top Down on M5
         int g = sp.getInt(id + "_tf", dflt);
         return (g == 60 || g == 300 || g == 900) ? g : dflt;
     }
@@ -106,11 +109,11 @@ public class Ea {
     // ------------------------------------------------------------ settings of the six strategies added in update 12
 
     static double defP3(String id) {
-        return RS.equals(id) ? 30 : ST.equals(id) ? 10 : DN.equals(id) ? 20 : MC.equals(id) ? 5 : PA.equals(id) ? 20 : BO.equals(id) ? 30 : TP.equals(id) ? 5 : TD.equals(id) ? 1 : SM.equals(id) ? 3 : isCf(id) ? 4 : 0;
+        return RS.equals(id) ? 30 : ST.equals(id) ? 10 : DN.equals(id) ? 20 : MC.equals(id) ? 5 : PA.equals(id) ? 20 : BO.equals(id) ? 30 : TP.equals(id) ? 5 : TD.equals(id) ? 1 : SM.equals(id) ? 3 : isCf(id) ? 4 : IB.equals(id) ? 18 : 0;
     }
 
     static double defP4(String id) {
-        return RS.equals(id) ? 0.5 : ST.equals(id) ? 3 : DN.equals(id) ? 2 : MC.equals(id) ? 0.5 : PA.equals(id) ? 0.5 : BO.equals(id) ? 1.5 : TP.equals(id) ? 0.5 : TD.equals(id) ? 0.1 : SM.equals(id) ? 0.3 : isCf(id) ? 4 : 8;
+        return RS.equals(id) ? 0.5 : ST.equals(id) ? 3 : DN.equals(id) ? 2 : MC.equals(id) ? 0.5 : PA.equals(id) ? 0.5 : BO.equals(id) ? 1.5 : TP.equals(id) ? 0.5 : TD.equals(id) ? 0.1 : SM.equals(id) ? 0.3 : isCf(id) ? 4 : IB.equals(id) ? 0.1 : 8;
     }
 
     static double cleanP3(String id, double v) {
@@ -124,6 +127,7 @@ public class Ea {
         if (TD.equals(id)) return Math.max(0.3, Math.min(10, v));                // push size in x ATR
         if (SM.equals(id)) return Math.max(2, Math.min(10, Math.rint(v)));       // swing size: candles each side
         if (isCf(id)) return Math.max(1, Math.min(5, Math.rint(v)));             // minimum score (of 5)
+        if (IB.equals(id)) return Math.max(5, Math.min(60, Math.rint(v)));       // moving average length in days
         return v >= 0.5 ? 1 : 0;       // BR: 1 = wait for the trend to flip after the signal
     }
 
@@ -133,6 +137,7 @@ public class Ea {
         if (DN.equals(id)) return Math.max(0.1, Math.min(10, v));
         if (BO.equals(id)) return Math.max(0.5, Math.min(10, v));
         if (isCf(id)) return Math.max(2, Math.min(12, Math.rint(v)));                    // higher time frame = chart x
+        if (IB.equals(id)) return Math.max(0, Math.min(2, v));                           // stop buffer in x daily ATR
         if (TP.equals(id) || TD.equals(id) || SM.equals(id)) return Math.max(0, Math.min(5, v));   // stop buffer in x ATR
         return Math.max(1, Math.min(20, v));   // BR: trend bandwidth
     }
@@ -158,6 +163,7 @@ public class Ea {
         if (TD.equals(id)) return Math.max(500, Math.min(5000, 3 * 86400 / tf + 60));
         if (SM.equals(id)) return Math.max(500, Math.min(5000, 60 * (Math.max(TP_H1, tf) / tf) + 60));
         if (isCf(id)) return Math.max(500, Math.min(5000, 400 * (int) p.p4 + 60));       // 400 higher time frame bars
+        if (IB.equals(id)) return Math.max(500, Math.min(5000, ((int) p.p3 + 4) * (86400 / tf) + 60));   // the moving average days plus 4
         if (BO.equals(id)) {
             int T = Math.max(BO_HTF, tf);
             return Math.max(500, Math.min(5000, (BO_HLEN + 12) * (T / tf) + (int) p.p3 + 60));
@@ -174,6 +180,7 @@ public class Ea {
         if (TP.equals(id)) return (long) (TP_MIN + 200) * (Math.max(TP_H1, tf) / tf) + 260;
         if (TD.equals(id)) return 3L * 86400L / tf + 260;
         if (SM.equals(id)) return 60L * (Math.max(TP_H1, tf) / tf) + 260;
+        if (IB.equals(id)) return 64L * (86400L / tf) + 260;      // worst case: 60 day average plus 4 days
         if (isCf(id)) return 240L * 12L + 260;       // worst case: higher time frame = chart x 12, 240 bars (the trend is known after 200)
         return 260;
     }
@@ -187,6 +194,7 @@ public class Ea {
         if (PA.equals(id)) return "Support / resistance over " + (int) p.p3 + " candles, stop buffer " + fn(p.p4) + " x ATR";
         if (TP.equals(id)) return "H1 EMA50 vs EMA200 sets the side (needs 200 H1 bars of history), pullback to the chart EMA20 within the last 3 candles, engulfing candle closing back on the trend side of EMA20, only " + TP_FROM + ":00 to " + TP_TO + ":00 UTC, stop behind the last " + (int) p.p3 + " candles plus " + fn(p.p4) + " x ATR, most " + (p.p5 > 0 ? fn(p.p5) : "no limit of") + " signals per UTC day (take profit 1:2 from the exit choice)";
         if (TD.equals(id)) return "Daily bias: previous UTC day high or low swept and closed back inside (long after a low sweep, short after a high sweep); the last 1H candle must have closed in the half that agrees; then a push of at least " + fn(p.p3) + " x ATR away from the last opposite coloured candle (that candle is the order block); entry when price comes back into the order block; stop beyond the order block plus " + fn(p.p4) + " x ATR (take profit 1:2 from the exit choice)";
+        if (IB.equals(id)) return "Daily candles built from the chart candles (UTC days). Setup: the last two finished days both had their LOW above their " + (int) p.p3 + "-day average (buy) or their HIGH below it (sell). Entry: a chart candle closes beyond the highest high (buy) or lowest low (sell) of those two days, once per side per day. Stop: beyond the lowest low (buy) or highest high (sell) of those two days, plus " + fn(p.p4) + " x daily ATR, at least 0.3 x chart ATR (take profit 1:2 from the exit choice). Not built: her stop on the opposite average signal, adding to the position, the OBV or Wyckoff and fundamental checks";
         if (isCf(id)) return "Score of 5 confirmations (EMA50 above / below EMA200 with price on that side, higher time frame = chart x " + (int) p.p4 + " trend, trending market: ADX above " + fn(p.adx) + " and efficiency ratio above 0.25, RSI side of 50, Supertrend 10 / 3 direction) must be at least " + (int) p.p3 + ", plus a trigger: pullback to EMA20 that closes back in the trend direction, or a Supertrend flip; skips wild candles (range above 3 x ATR)" + (C2.equals(id) ? " and news spikes (ATR above " + fn(p.p5) + " x its 50 candle average)" : "") + "; stop behind the last 5 candles plus 0.3 x ATR (at least 0.5 x ATR, trade skipped if bigger than 3 x ATR); take profit 1:2 from the exit choice";
         if (SM.equals(id)) return "H1 structure (higher highs and higher lows = long, lower highs and lower lows = short; " + (p.p5 >= 0.5 ? "must agree" : "ignored") + "), swing size " + (int) p.p3 + " candles each side, liquidity sweep of the last swing low / high that closes back inside within " + SM_RECLAIM + " candles, then a close beyond the last swing high / low (change of character) within " + SM_WAIT + " candles, entry when price returns into the order block or fair value gap in the discount half (premium half for sells) within " + SM_RETRACE + " candles, only " + SM_FROM + ":00 to " + SM_TO + ":00 UTC, stop beyond the sweep extreme plus " + fn(p.p4) + " x ATR (take profit 1:2 from the exit choice)";
         if (BO.equals(id)) return "Breakout of the " + (int) p.p3 + " candle high or low (buffer 0.1 x ATR), candle body at least 0.6 x ATR, close in the outer 30 % of the candle, range under 5 x ATR, price on the right side of EMA50 and of the 15 min EMA50, at least 15 candles since the last signal, stop " + fn(p.p4) + " x ATR (take profit 1:2 from the exit choice)";
@@ -223,6 +231,9 @@ public class Ea {
         // Confluence Engine: higher time frame (chart x cfM) trend of the last finished bar: EMA50 vs EMA200 (1, -1, 0 = not known yet)
         int[] cfH;
         int cfM = -1;
+        // 18-Day MA Breakout: for every candle, from the last two finished UTC days (NaN = no setup)
+        double[] ibLvlL, ibStopL, ibLvlS, ibStopS, ibAtr;
+        int ibN = -1;
     }
 
     static Ctx ctx(Strat.Ind x) { return ctx(x, null, 60); }
@@ -435,6 +446,56 @@ public class Ea {
         k.cfM = mult;
     }
 
+    /** 18-Day MA Breakout: daily bars from the chart candles, the N day average of the closes, and the setup of the last two finished days. */
+    static void ensureIb(Ctx k, int N) {
+        if (k.ibLvlL != null && k.ibN == N) return;
+        int n = k.x.n;
+        long[] ep = k.ep;
+        double[] h = k.x.h, l = k.x.l, c = k.x.c;
+        int per = Math.max(1, 86400 / k.tf);
+        java.util.ArrayList<double[]> days = new java.util.ArrayList<double[]>();   // {high, low, close}
+        k.ibLvlL = new double[n]; k.ibStopL = new double[n]; k.ibLvlS = new double[n]; k.ibStopS = new double[n]; k.ibAtr = new double[n];
+        long cur = Long.MIN_VALUE;
+        double dh = 0, dl = 0, dc = 0;
+        int cnt = 0;
+        double[] ma = new double[0], atrD = new double[0];
+        double lvL = Double.NaN, stL = Double.NaN, lvS = Double.NaN, stS = Double.NaN, at = Double.NaN;
+        for (int i = 0; i < n; i++) {
+            long day = ep == null ? i / per : ep[i] / 86400L;
+            if (day != cur) {
+                if (cur != Long.MIN_VALUE && cnt >= 12) {
+                    days.add(new double[]{dh, dl, dc});
+                    int m = days.size();
+                    // the setup of the last two finished days (their own averages, like on a daily chart)
+                    lvL = Double.NaN; stL = Double.NaN; lvS = Double.NaN; stS = Double.NaN; at = Double.NaN;
+                    if (m >= N + 1) {
+                        double[] d1 = days.get(m - 1), d2 = days.get(m - 2);
+                        double m1 = 0, m2 = 0;
+                        for (int q = m - N; q < m; q++) m1 += days.get(q)[2];
+                        for (int q = m - 1 - N; q < m - 1; q++) m2 += days.get(q)[2];
+                        m1 /= N; m2 /= N;
+                        if (d1[1] > m1 && d2[1] > m2) { lvL = Math.max(d1[0], d2[0]); stL = Math.min(d1[1], d2[1]); }
+                        if (d1[0] < m1 && d2[0] < m2) { lvS = Math.min(d1[1], d2[1]); stS = Math.max(d1[0], d2[0]); }
+                        if (m >= 15) {
+                            double sum = 0;
+                            for (int q = m - 14; q < m; q++) {
+                                double[] a = days.get(q), b = days.get(q - 1);
+                                sum += Math.max(a[0] - a[1], Math.max(Math.abs(a[0] - b[2]), Math.abs(a[1] - b[2])));
+                            }
+                            at = sum / 14;
+                        }
+                    }
+                }
+                cur = day; cnt = 0;
+            }
+            if (cnt == 0) { dh = h[i]; dl = l[i]; } else { dh = Math.max(dh, h[i]); dl = Math.min(dl, l[i]); }
+            dc = c[i];
+            cnt++;
+            k.ibLvlL[i] = lvL; k.ibStopL[i] = stL; k.ibLvlS[i] = lvS; k.ibStopS[i] = stS; k.ibAtr[i] = at;
+        }
+        k.ibN = N;
+    }
+
     /** SMC: H1 structure bias from the last two swing highs and swing lows (pivot = higher / lower than 2 H1 bars each side). */
     static void ensureSm(Ctx k) {
         if (k.smB != null) return;
@@ -500,6 +561,8 @@ public class Ea {
         int armed;              // BB Reclaim: 1 buy waiting for the trend, -1 sell waiting, 0 none
         double bH, sL, swH, swL;
         int bBar = -1, sBar = -1;
+        long ibDay = -1;        // 18-Day MA Breakout: signals already taken today
+        boolean ibL, ibS;
         int tpN;                // Trend Pullback: signals on the current UTC day
         long tpDay = -1;
         long tdDay = -1;        // 3 Candle Top Down: UTC day of the memory below
@@ -530,7 +593,7 @@ public class Ea {
         Strat.Ind x = k.x;
         double[] o = x.o, h = x.h, l = x.l, c = x.c;
         r.entry = c[i];
-        boolean adxOk = isCf(id) || x.ax[i] > p.adx;     // Confluence Engine: ADX is part of the score, the flag always passes
+        boolean adxOk = isCf(id) || IB.equals(id) || x.ax[i] > p.adx;     // Confluence Engine: ADX is part of the score, the flag always passes
         boolean extraOk = true;      // update 20: Trend Pullback day limit
         r.ok[ADX] = adxOk;
         r.nm[ADX] = "ADX above " + f(p.adx);
@@ -844,6 +907,26 @@ public class Ea {
                 r.nm[1] = r.buy ? "Pullback to EMA20 closed back up, or Supertrend just turned up" : "Pullback to EMA20 closed back down, or Supertrend just turned down";
                 r.dt[1] = "pullback " + ((r.buy ? pullL : pullS) ? "yes" : "no") + "  Supertrend flip " + ((r.buy ? flipUp : flipDn) ? "yes" : "no") + "  stop distance " + f(r.buy ? c[i] - slL : slS - c[i]) + " (limit " + f(3 * atr) + ")";
                 r.sl = r.buy ? slL : slS;
+            } else if (IB.equals(id)) {
+                // IB: 18-Day MA Breakout (Inna Rosputnia, MoneyShow 2022), on daily bars built from the chart candles
+                ensureIb(k, (int) p.p3);
+                double lvl = k.ibLvlL[i], lvs = k.ibLvlS[i], dAtr = k.ibAtr[i];
+                long day = k.ep == null ? i / Math.max(1, 86400 / k.tf) : k.ep[i] / 86400L;
+                if (st.ibDay != day) { st.ibDay = day; st.ibL = false; st.ibS = false; }
+                boolean setL = !Double.isNaN(lvl), setS = !Double.isNaN(lvs);
+                boolean xL = setL && c[i] > lvl && c[i - 1] <= lvl && !st.ibL;
+                boolean xS = setS && c[i] < lvs && c[i - 1] >= lvs && !st.ibS;
+                r.buy = xL ? true : xS ? false : setL ? true : setS ? false : c[i] > E[i];
+                a = r.buy ? setL : setS;
+                b = r.buy ? xL : xS;
+                r.nm[0] = r.buy ? "Last 2 days: both lows above their " + (int) p.p3 + "-day average" : "Last 2 days: both highs below their " + (int) p.p3 + "-day average";
+                r.dt[0] = (setL ? "BUY setup, level " + f(lvl) : setS ? "SELL setup, level " + f(lvs) : "no setup today") + (Double.isNaN(dAtr) ? "  (daily average not known yet)" : "  daily ATR " + f(dAtr));
+                r.nm[1] = r.buy ? "Candle closed above the highest high of those 2 days" : "Candle closed below the lowest low of those 2 days";
+                r.dt[1] = "close " + f(c[i]) + (setL ? "  buy above " + f(lvl) : "") + (setS ? "  sell below " + f(lvs) : "") + ((r.buy ? st.ibL : st.ibS) ? "  (already taken today)" : "");
+                double buf = Double.isNaN(dAtr) ? 0 : p.p4 * dAtr;
+                if (r.buy && setL) r.sl = k.ibStopL[i] - buf;
+                else if (!r.buy && setS) r.sl = k.ibStopS[i] + buf;
+                else r.sl = r.buy ? l[i] - atr : h[i] + atr;
             } else if (BO.equals(id)) {
                 // BO: Breakout Entry/Exit v2 Strict (TradingView). The entry rules only; stop and target come from the exit choice.
                 ensureBo(k);
@@ -912,6 +995,7 @@ public class Ea {
             if (TP.equals(id)) st.tpN++;
             if (TD.equals(id)) st.obArm = false;      // one entry per order block
             if (SM.equals(id)) st.smDir = 0;          // one entry per SMC set-up
+            if (IB.equals(id)) { if (r.buy) st.ibL = true; else st.ibS = true; }      // one entry per side per day
         }
         // Sniper: the swing is confirmed when the candle closes, after any touch during that candle
         if (SN.equals(id)) swings(k, i, (int) p.p3, st);
