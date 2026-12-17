@@ -239,6 +239,9 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
  <label>End hour (UTC)</label><input id="d" type="number" style="margin-bottom:12px">
  <button class="bg" style="font-size:17px;padding:13px" onclick="sv()">SAVE SCREENER</button>
  <button class="bn" style="font-size:15px;padding:11px;margin-top:10px" onclick="Bot.battery()">Allow background (battery)</button>
+ <h3>Start when the phone turns on</h3>
+ <div class="chip" id="s_boot" onclick="bootTog()"></div>
+ <div class="mut" style="margin:8px 0">When this is ON and at least one strategy is switched on, the bot starts by itself after the phone restarts (after you unlock the phone once) and after an app update. Your phone may also need: Settings > Apps > Gold Bot > Battery = Unrestricted, and "Auto-start" allowed.</div>
 </div>
 
 <div class="nav"><div id="n_trade" onclick="tab('trade')">Chart</div><div id="n_bot" onclick="tab('bot')">Bots</div><div id="n_test" onclick="tab('test')">Test</div><div id="n_hist" onclick="tab('hist')">History</div><div id="n_acc" onclick="tab('acc')">Accounts</div><div id="n_set" onclick="tab('set')">Settings</div></div>
@@ -357,12 +360,20 @@ function onAccounts(list){
  accounts=list;
  if(!list.length){renderAccs();toast('No accounts found for this token',true);tab('acc');return}
  renderAccs();
+ if(!acct){
+  // update 28: nothing chosen yet: use the Demo account saved last time, else the first Demo account. A REAL account is never picked by itself.
+  var sv='';try{sv=Bot.savedAcct()}catch(e){}
+  var fi=-1,di=-1;
+  list.forEach(function(a,i){if(a.account_type!=='real'){if(fi<0)fi=i;if(a.account_id===sv)di=i}});
+  var pk=di>=0?di:fi;
+  if(pk>=0){pickAcct(pk,true);toast('Demo account '+list[pk].account_id+' selected');return}
+ }
  toast('Choose the account to trade with');
  tab('acc');
 }
-function pickAcct(i){
+function pickAcct(i,auto){
  var a=accounts[i];if(!a)return;
- var go2=function(){acct=a;bal=null;ccy=a.currency||'USD';opens={};renderOpens();link='connecting';showAcct();renderAccs();Bot.useAccount(a.account_id,a.account_type,ccy);tab('trade');};
+ var go2=function(){acct=a;bal=null;ccy=a.currency||'USD';opens={};renderOpens();link='connecting';showAcct();renderAccs();Bot.useAccount(a.account_id,a.account_type,ccy);if(!auto)tab('trade');};
  if(a.account_type==='real')ask('Connect the REAL account '+a.account_id+'? Trades will use real money.','Use REAL',go2);else go2();
 }
 
@@ -386,16 +397,17 @@ function onTrd(m){
 }
 
 // ---------- update 23: profit and loss calendar (closed trades the bots placed, days in India time)
-var hv='l',cal={y:-1,m:0,f:'',d:0},calNm=[];
+var hv='l',cal={y:-1,m:0,f:'',d:0,s:''},calNm=[],calDs=[];
 var CAL_MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function hView(v){hv=v;$('hv_l').className='chip'+(v==='l'?' on':'');$('hv_c').className='chip'+(v==='c'?' on':'');$('h_list').style.display=v==='l'?'block':'none';$('h_cal').style.display=v==='c'?'block':'none';if(v==='c')calDraw()}
 function calFm(v){return (v>=0?'+':'')+v.toFixed(2)}
 function calData(){var a=[];try{a=JSON.parse(Bot.trades())}catch(e){}
  return a.filter(function(x){return x.state==='closed'&&Number(x.closeT)>0}).map(function(x){var d=new Date((Number(x.closeT)+19800)*1000);
   return {n:String(x.s||'?'),p:Number(x.profit)||0,y:d.getUTCFullYear(),m:d.getUTCMonth(),d:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes(),side:String(x.side||''),sym:x.sym||''}})}
-function calMove(k){cal.m+=k;if(cal.m<0){cal.m=11;cal.y--}if(cal.m>11){cal.m=0;cal.y++}cal.d=0;calDraw()}
-function calFilt(i){var n=i<0?'':calNm[i];cal.f=(cal.f===n)?'':n;cal.d=0;calDraw()}
-function calDay(d){cal.d=(cal.d===d)?0:d;calDraw()}
+function calMove(k){cal.m+=k;if(cal.m<0){cal.m=11;cal.y--}if(cal.m>11){cal.m=0;cal.y++}cal.d=0;cal.s='';calDraw()}
+function calFilt(i){var n=i<0?'':calNm[i];cal.f=(cal.f===n)?'':n;cal.d=0;cal.s='';calDraw()}
+function calDay(d){cal.d=(cal.d===d)?0:d;cal.s='';calDraw()}
+function calStr(i){var n=calDs[i];cal.s=(cal.s===n)?'':n;calDraw()}
 function calDraw(){
  var box=$('h_cal');if(!box)return;
  if(cal.y<0){var nw=new Date(Date.now()+19800000);cal.y=nw.getUTCFullYear();cal.m=nw.getUTCMonth()}
@@ -422,11 +434,19 @@ function calDraw(){
  h+='</div>';
  if(cal.d){
   var ts=sel.filter(function(t){return t.d===cal.d}).sort(function(a,b){return (a.h*60+a.mi)-(b.h*60+b.mi)});
-  h+='<h3>'+cal.d+' '+CAL_MN[cal.m]+'</h3>'+(ts.length?ts.map(function(t){var hh=(t.h<10?'0':'')+t.h+':'+(t.mi<10?'0':'')+t.mi;
-   return '<div class="card '+(t.p>=0?'win':'loss')+'"><div class="r1"><b>'+esc(t.side)+' '+esc(symName(t.sym))+'</b><span class="pl '+(t.p>=0?'g':'r')+'">'+calFm(t.p)+'</span></div><div class="mut">'+esc(t.n)+', closed '+hh+' India time</div></div>'}).join(''):'<div class="mut c">No closed trades on this day'+(cal.f?' for this strategy':'')+'</div>');
+  var g={};ts.forEach(function(t){var o=g[t.n]||(g[t.n]={n:t.n,p:0,c:0,w:0,l:[]});o.p+=t.p;o.c++;if(t.p>0)o.w++;o.l.push(t)});
+  var gl=Object.keys(g).map(function(k){return g[k]}).sort(function(a,b){return b.p-a.p});
+  calDs=gl.map(function(r){return r.n});
+  var dayNet=0;ts.forEach(function(t){dayNet+=t.p});
+  h+='<h3>'+cal.d+' '+CAL_MN[cal.m]+(ts.length?' - '+calFm(dayNet)+' '+esc(ccy)+', '+ts.length+' trades':'')+'</h3>';
+  h+=gl.length?'<div class="mut" style="margin-bottom:4px">Tap a strategy to see its trades</div>'+gl.map(function(r,i){var op=(cal.s===r.n);
+   var head='<div class="card '+(r.p>=0?'win':'loss')+'" style="'+(op?'outline:2px solid #3b82f6':'')+'" onclick="calStr('+i+')"><div class="r1"><b>'+(op?'&#9660; ':'&#9654; ')+esc(r.n)+'</b><span class="pl '+(r.p>=0?'g':'r')+'">'+calFm(r.p)+'</span></div><div class="mut">'+r.c+' trades, '+r.w+' won, '+(r.c-r.w)+' lost ('+Math.round(r.w*100/r.c)+' %)</div></div>';
+   var body=op?'<div style="margin:0 0 8px 12px">'+r.l.map(function(t){var hh=(t.h<10?'0':'')+t.h+':'+(t.mi<10?'0':'')+t.mi;
+    return '<div class="card '+(t.p>=0?'win':'loss')+'"><div class="r1"><b>'+esc(t.side)+' '+esc(symName(t.sym))+'</b><span class="pl '+(t.p>=0?'g':'r')+'">'+calFm(t.p)+'</span></div><div class="mut">closed '+hh+' India time</div></div>'}).join('')+'</div>':'';
+   return head+body}).join(''):'<div class="mut c">No closed trades on this day'+(cal.f?' for this strategy':'')+'</div>';
  }
  h+='<h3>Strategies this month (tap one to filter the calendar)</h3>';
- h+=rk.length?'<div class="card'+(cal.f===''?' win':'')+'" onclick="cal.f=\'\';cal.d=0;calDraw()"><div class="r1"><b>All strategies</b><span class="mut">'+mon.length+' trades</span></div></div>'+rk.map(function(r,i){
+ h+=rk.length?'<div class="card'+(cal.f===''?' win':'')+'" onclick="cal.f=\'\';cal.d=0;cal.s=\'\';calDraw()"><div class="r1"><b>All strategies</b><span class="mut">'+mon.length+' trades</span></div></div>'+rk.map(function(r,i){
    return '<div class="card '+(r.p>=0?'win':'loss')+'" style="'+(cal.f===r.n?'outline:2px solid #3b82f6':'')+'" onclick="calFilt('+i+')"><div class="r1"><b>'+esc(r.n)+'</b><span class="pl '+(r.p>=0?'g':'r')+'">'+calFm(r.p)+'</span></div><div class="mut">'+r.c+' trades, '+r.w+' won ('+Math.round(r.w*100/r.c)+' %)</div></div>'}).join(''):'<div class="mut c">No closed trades this month</div>';
  h+='<div class="mut" style="margin-top:8px">Shows the closed trades the bots placed, as saved on this phone (the last 400; deleting a bot deletes its trades). Manual trades from the Chart tab are not included. Days use India time, like the daily loss limit. Profit is what Deriv reported for the trade.</div>';
  box.innerHTML=h;
@@ -493,6 +513,8 @@ function saveConn(){
  toast('Connecting...');Bot.login();
 }
 function forget(){Bot.forgetToken();credState();toast('Token removed from this phone')}
+function bootShow(){var on=true;try{on=Bot.autoBoot()==='1'}catch(e){}$('s_boot').textContent='Start when the phone turns on: '+(on?'ON':'OFF');$('s_boot').className='chip'+(on?' on':'')}
+function bootTog(){var on=true;try{on=Bot.autoBoot()==='1'}catch(e){}Bot.setAutoBoot(on?'0':'1');bootShow()}
 function credState(){var c={};try{c=JSON.parse(Bot.creds())}catch(e){}
  $('appid').value=c.appId||'';$('tokstate').textContent=c.hasToken?'A token is saved on this phone.':'No token saved yet.';return c}
 
@@ -709,7 +731,15 @@ SD.ib={name:'18-Day MA Breakout (Inna Rosputnia)',tfs:[900],syms:1,tg:[2],nb:4,r
  desc:'18-Day MA Breakout, from the system Inna Rosputnia published in 2022. Buy setup: the last two finished days both had their low above their 18-day average (a quiet build-up above the average). Entry: price closes above the highest high of those two days. Sell setup is the mirror: both highs below the average, entry below the lowest low. No breakout, no trade. Once per side per day.',
  fl:['Two days on one side of the 18-day average','Breakout of the two-day high or low','ADX (not used, always passes)'],
  lab:['ADX (not used)','Max trades at once (0 = no limit)','Moving average (days)','Stop buffer (x daily ATR)','']};
-var T_ST=[['ea','EMA + ADX Gold'],['sk','SK'],['sb','Strict_1_Min_BTC'],['sn','Sniper'],['bb','BB_BuySell_EA_v2'],['rs','RSI Pullback (EMA200)'],['st','Supertrend'],['dn','Donchian Breakout'],['mc','MACD Cross (EMA200)'],['pa','Engulfing / Pin Bar S-R'],['br','BB Reclaim + Trend'],['bo','Breakout v2 Strict'],['tp','Trend Pullback (H1 + ADX)'],['td','3 Candle Top Down'],['sm','SMC (Sweep + CHoCH + OB / FVG)'],['c1','Confluence Engine V1'],['c2','Confluence Engine V2'],['ib','18-Day MA Breakout (Inna Rosputnia)']];
+SD.ef={name:'Exhaustion Fade (9 EMA + VWAP idea)',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: beyond the exhaustion candle plus a buffer of ATR (at least 0.3 x ATR). Take profit: 1:2 (choose the exit below). Stop and target are held by Deriv; the stop is capped under the stake. Best on M5 (default). Deriv candles have no volume, so VWAP is replaced by the average price of the UTC day. The ADX box is not used.',
+ desc:'Exhaustion Fade, from the "80 % win rate" video (slides only, the claimed result is not verified). Price runs far away from the 9 EMA and the average price of the day (3 of the last 4 candles in one direction), an exhaustion candle appears at the end of the run (long wick, small body or opposite colour), and the next candle closes back through it: sell after a run up, buy after a run down.',
+ fl:['Price far from the 9 EMA and the day average, after a run','Exhaustion candle, then a candle closing back through it','ADX (not used, always passes)'],
+ lab:['ADX (not used)','Max trades at once (0 = no limit)','Distance from the averages (x ATR)','Stop buffer (x ATR)','']};
+SD.tb={name:'Trendline Break (200 EMA)',tfs:[60,300,900],syms:1,tg:[2],nb:4,rule:'Stop: behind the last 5 candles plus 0.3 x ATR (at least 0.5 x ATR; skipped when bigger than 3 x ATR). Take profit: 1:2 (choose the exit below). Stop and target are held by Deriv; the stop is capped under the stake. Best on M15 (default). The video does not show its rules, this is a close version: no percentage grade, and the candle size replaces the volume filter. The ADX box is not used.',
+ desc:'Trendline Break, close version of the @TRADEIQ2027 indicator idea. The app draws a line through the last two swing highs (sloping down) or the last two swing lows (sloping up). A candle that closes through the line, in the direction of the 200 EMA and bigger than the average candle, gives the signal: buy on a break up above the 200 EMA, sell on a break down below it.',
+ fl:['A trendline exists and the 200 EMA agrees','A big candle closed through the line, stop not too far','ADX (not used, always passes)'],
+ lab:['ADX (not used)','Max trades at once (0 = no limit)','Swing size (candles each side)','Break candle size (x average, 0 = off)','']};
+var T_ST=[['ea','EMA + ADX Gold'],['sk','SK'],['sb','Strict_1_Min_BTC'],['sn','Sniper'],['bb','BB_BuySell_EA_v2'],['rs','RSI Pullback (EMA200)'],['st','Supertrend'],['dn','Donchian Breakout'],['mc','MACD Cross (EMA200)'],['pa','Engulfing / Pin Bar S-R'],['br','BB Reclaim + Trend'],['bo','Breakout v2 Strict'],['tp','Trend Pullback (H1 + ADX)'],['td','3 Candle Top Down'],['sm','SMC (Sweep + CHoCH + OB / FVG)'],['c1','Confluence Engine V1'],['c2','Confluence Engine V2'],['ib','18-Day MA Breakout (Inna Rosputnia)'],['ef','Exhaustion Fade (9 EMA + VWAP idea)'],['tb','Trendline Break (200 EMA)']];
 var T_MODES=[['own',"Strategy's own"],['r12','1:2'],['trail','Trailing SL'],['c3','3 Candle'],['tc3','Trail + 3 Candle']];
 var T_HINT={own:"EMA + ADX, SK and the six newer strategies (RSI, Supertrend, Donchian, MACD, Engulfing / Pin Bar, BB Reclaim) use their stop and a 1:2 target (same as 1:2). Strict_1_Min_BTC, Sniper and BB_BuySell_EA_v2 use their own EA exit rules.",
  r12:"Stop loss from the strategy, take profit at 2 times the risk.",
@@ -1140,6 +1170,7 @@ function tvTrades(r){return (r.tl||[]).map(function(x){return {buy:x[2]>0,t0:x[0
  var q=Bot.cfg().split(',');$('a').value=q[0];$('b').value=q[1];$('c').value=q[2];$('d').value=q[3];
  $('ver').textContent='Installed: '+Bot.version();
  $('s_dlim').value=Bot.lim();
+ bootShow();
  chips();tab('trade');
  Bot.chart(sym,String(gran));
  var c=credState();if(c.hasToken&&c.appId)Bot.login();

@@ -201,6 +201,10 @@ public class MainActivity extends Activity {
             if (token != null && token.trim().length() > 0) e.putString("pat", token.trim());
             e.apply();
         }
+        // update 28: the account saved last time (the page picks the first Demo account when there is none), and the start-on-boot switch
+        @JavascriptInterface public String savedAcct() { return sp.getString("acct_id", ""); }
+        @JavascriptInterface public String autoBoot() { return sp.getBoolean("autoboot", true) ? "1" : "0"; }
+        @JavascriptInterface public void setAutoBoot(String v) { sp.edit().putBoolean("autoboot", "1".equals(v)).apply(); }
         @JavascriptInterface public void forgetToken() { sp.edit().remove("pat").apply(); }
         @JavascriptInterface public void login() { dv.login(sp.getString("appid", ""), sp.getString("pat", "")); }
         @JavascriptInterface public void useAccount(String id, String type, String currency) {
