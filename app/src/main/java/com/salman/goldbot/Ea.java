@@ -27,7 +27,9 @@ public class Ea {
     static final String IB = "ib";
     // update 28: Exhaustion Fade (video: price far above the 9 EMA and VWAP, exhaustion candle, fade it) and Trendline Break (video: trendline break + 200 EMA + big candle)
     static final String EF = "ef", TB = "tb";
-    static boolean adxFree(String id) { return isCf(id) || IB.equals(id) || EF.equals(id) || TB.equals(id); }
+    // update 29: Triple Indicator (KpsoClub Crazy Strategy #10 PDF): Supertrend 10 / 3 + Fisher Transform 9 + rising ADX 14
+    static final String TR = "tr";
+    static boolean adxFree(String id) { return isCf(id) || IB.equals(id) || EF.equals(id) || TB.equals(id) || TR.equals(id); }
     static final int SM_FROM = 7, SM_TO = 17, SM_WAIT = 20, SM_RETRACE = 30, SM_RECLAIM = 3, SM_H1R = 2;
     static final int TP_H1 = 3600, TP_MIN = 200, TP_FROM = 7, TP_TO = 20, TD_EXPIRE = 40, TD_PUSHWIN = 10;
     static final double BO_SQ = 5.0, BO_BODY = 0.6, BO_BUF = 0.1, BO_STRONG = 0.7;
@@ -41,7 +43,7 @@ public class Ea {
 
     static boolean isEa(String id) { return SB.equals(id) || SN.equals(id) || BB.equals(id); }
 
-    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id) || BO.equals(id) || TP.equals(id) || TD.equals(id) || SM.equals(id) || isCf(id) || IB.equals(id) || EF.equals(id) || TB.equals(id); }
+    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id) || BO.equals(id) || TP.equals(id) || TD.equals(id) || SM.equals(id) || isCf(id) || IB.equals(id) || EF.equals(id) || TB.equals(id) || TR.equals(id); }
 
     /** true for every strategy that runs through this class (the 3 EA ones and the 6 added in update 12) */
     static boolean isNew(String id) { return isEa(id) || isStd(id); }
@@ -62,6 +64,7 @@ public class Ea {
         if (IB.equals(id)) return "18-Day MA Breakout (Inna Rosputnia)";
         if (EF.equals(id)) return "Exhaustion Fade (9 EMA + VWAP idea)";
         if (TB.equals(id)) return "Trendline Break (200 EMA)";
+        if (TR.equals(id)) return "Triple Indicator (Supertrend + Fisher + ADX)";
         return SB.equals(id) ? "Strict_1_Min_BTC" : SN.equals(id) ? "Sniper" : "BB_BuySell_EA_v2";
     }
 
@@ -83,7 +86,7 @@ public class Ea {
     }
 
     static int tf(SharedPreferences sp, String id) {
-        int dflt = (TP.equals(id) || isCf(id) || IB.equals(id) || TB.equals(id)) ? 900 : (TD.equals(id) || SM.equals(id) || EF.equals(id)) ? 300 : 60;   // update 20: Trend Pullback runs on M15, 3 Candle Top Down on M5
+        int dflt = (TP.equals(id) || isCf(id) || IB.equals(id) || TB.equals(id)) ? 900 : (TD.equals(id) || SM.equals(id) || EF.equals(id) || TR.equals(id)) ? 300 : 60;   // update 20: Trend Pullback runs on M15, 3 Candle Top Down on M5
         int g = sp.getInt(id + "_tf", dflt);
         return (g == 60 || g == 300 || g == 900) ? g : dflt;
     }
@@ -114,11 +117,11 @@ public class Ea {
     // ------------------------------------------------------------ settings of the six strategies added in update 12
 
     static double defP3(String id) {
-        return RS.equals(id) ? 30 : ST.equals(id) ? 10 : DN.equals(id) ? 20 : MC.equals(id) ? 5 : PA.equals(id) ? 20 : BO.equals(id) ? 30 : TP.equals(id) ? 5 : TD.equals(id) ? 1 : SM.equals(id) ? 3 : isCf(id) ? 4 : IB.equals(id) ? 18 : EF.equals(id) ? 1.5 : TB.equals(id) ? 3 : 0;
+        return RS.equals(id) ? 30 : ST.equals(id) ? 10 : DN.equals(id) ? 20 : MC.equals(id) ? 5 : PA.equals(id) ? 20 : BO.equals(id) ? 30 : TP.equals(id) ? 5 : TD.equals(id) ? 1 : SM.equals(id) ? 3 : isCf(id) ? 4 : IB.equals(id) ? 18 : EF.equals(id) ? 1.5 : TB.equals(id) ? 3 : TR.equals(id) ? 3 : 0;
     }
 
     static double defP4(String id) {
-        return RS.equals(id) ? 0.5 : ST.equals(id) ? 3 : DN.equals(id) ? 2 : MC.equals(id) ? 0.5 : PA.equals(id) ? 0.5 : BO.equals(id) ? 1.5 : TP.equals(id) ? 0.5 : TD.equals(id) ? 0.1 : SM.equals(id) ? 0.3 : isCf(id) ? 4 : IB.equals(id) ? 0.1 : EF.equals(id) ? 0.1 : TB.equals(id) ? 1.0 : 8;
+        return RS.equals(id) ? 0.5 : ST.equals(id) ? 3 : DN.equals(id) ? 2 : MC.equals(id) ? 0.5 : PA.equals(id) ? 0.5 : BO.equals(id) ? 1.5 : TP.equals(id) ? 0.5 : TD.equals(id) ? 0.1 : SM.equals(id) ? 0.3 : isCf(id) ? 4 : IB.equals(id) ? 0.1 : EF.equals(id) ? 0.1 : TB.equals(id) ? 1.0 : TR.equals(id) ? 0.1 : 8;
     }
 
     static double cleanP3(String id, double v) {
@@ -135,6 +138,7 @@ public class Ea {
         if (IB.equals(id)) return Math.max(5, Math.min(60, Math.rint(v)));       // moving average length in days
         if (EF.equals(id)) return Math.max(0.5, Math.min(5, v));                 // extension from the averages in x ATR
         if (TB.equals(id)) return Math.max(2, Math.min(10, Math.rint(v)));      // swing size: candles each side
+        if (TR.equals(id)) return Math.max(1, Math.min(10, Math.rint(v)));      // candles the break may wait after the signal candle
         return v >= 0.5 ? 1 : 0;       // BR: 1 = wait for the trend to flip after the signal
     }
 
@@ -145,7 +149,7 @@ public class Ea {
         if (BO.equals(id)) return Math.max(0.5, Math.min(10, v));
         if (isCf(id)) return Math.max(2, Math.min(12, Math.rint(v)));                    // higher time frame = chart x
         if (IB.equals(id)) return Math.max(0, Math.min(2, v));                           // stop buffer in x daily ATR
-        if (EF.equals(id)) return Math.max(0, Math.min(2, v));                           // stop buffer in x ATR
+        if (EF.equals(id) || TR.equals(id)) return Math.max(0, Math.min(2, v));          // stop buffer in x ATR
         if (TB.equals(id)) return Math.max(0, Math.min(3, v));                           // break candle size in x average candle (0 = off)
         if (TP.equals(id) || TD.equals(id) || SM.equals(id)) return Math.max(0, Math.min(5, v));   // stop buffer in x ATR
         return Math.max(1, Math.min(20, v));   // BR: trend bandwidth
@@ -203,6 +207,7 @@ public class Ea {
         if (PA.equals(id)) return "Support / resistance over " + (int) p.p3 + " candles, stop buffer " + fn(p.p4) + " x ATR";
         if (TP.equals(id)) return "H1 EMA50 vs EMA200 sets the side (needs 200 H1 bars of history), pullback to the chart EMA20 within the last 3 candles, engulfing candle closing back on the trend side of EMA20, only " + TP_FROM + ":00 to " + TP_TO + ":00 UTC, stop behind the last " + (int) p.p3 + " candles plus " + fn(p.p4) + " x ATR, most " + (p.p5 > 0 ? fn(p.p5) : "no limit of") + " signals per UTC day (take profit 1:2 from the exit choice)";
         if (TD.equals(id)) return "Daily bias: previous UTC day high or low swept and closed back inside (long after a low sweep, short after a high sweep); the last 1H candle must have closed in the half that agrees; then a push of at least " + fn(p.p3) + " x ATR away from the last opposite coloured candle (that candle is the order block); entry when price comes back into the order block; stop beyond the order block plus " + fn(p.p4) + " x ATR (take profit 1:2 from the exit choice)";
+        if (TR.equals(id)) return "Three must agree: Supertrend (10, 3) colour = direction; Fisher Transform (9) turns and crosses its signal line while passing zero in that direction (not when the Fisher keeps turning: more than 3 turns in 10 candles = sideways, skipped); ADX (14) is rising on that signal candle. Entry: within " + (int) p.p3 + " candles after the signal candle a candle closes beyond its high (buy) or low (sell) while the Supertrend colour still agrees. Stop beyond the signal candle and the candle before it plus " + fn(p.p4) + " x ATR, at least 0.3 x ATR (take profit and exit from the exit choice; the PDF exits when the Supertrend changes colour, closest is Trailing SL)";
         if (EF.equals(id)) return "Fade of an exhausted move: the candle before the signal closed at least " + fn(p.p3) + " x ATR beyond both the 9 EMA and the average price of the UTC day (a stand-in for VWAP, Deriv has no volume), after at least 3 of the 4 candles before it ran the same way; that candle is an exhaustion candle (long wick on the far side, small body, or opposite colour); entry when the next candle closes back through it (below its low to sell, above its high to buy); stop beyond the exhaustion candle plus " + fn(p.p4) + " x ATR, at least 0.3 x ATR (take profit 1:2 from the exit choice)";
         if (TB.equals(id)) return "Trendline break: a line through the last two swing highs (sloping down) or swing lows (sloping up), swing size " + (int) p.p3 + " candles each side, 5 to 80 candles old; a candle closes through it in the trade direction with the close on the right side of the 200 EMA and a candle at least " + fn(p.p4) + " x the average candle size (stand-in for volume, 0 = off); stop behind the last 5 candles plus 0.3 x ATR (at least 0.5 x ATR, trade skipped if bigger than 3 x ATR); take profit 1:2 from the exit choice";
         if (IB.equals(id)) return "Daily candles built from the chart candles (UTC days). Setup: the last two finished days both had their LOW above their " + (int) p.p3 + "-day average (buy) or their HIGH below it (sell). Entry: a chart candle closes beyond the highest high (buy) or lowest low (sell) of those two days, once per side per day. Stop: beyond the lowest low (buy) or highest high (sell) of those two days, plus " + fn(p.p4) + " x daily ATR, at least 0.3 x chart ATR (take profit 1:2 from the exit choice). Not built: her stop on the opposite average signal, adding to the position, the OBV or Wyckoff and fundamental checks";
@@ -247,6 +252,8 @@ public class Ea {
         int ibN = -1;
         // Exhaustion Fade: 9 EMA and the average price of the UTC day, per candle
         double[] ema9, dayAvg;
+        // Triple Indicator: Fisher Transform (9), its signal line is the previous value
+        double[] fi;
     }
 
     static Ctx ctx(Strat.Ind x) { return ctx(x, null, 60); }
@@ -459,6 +466,28 @@ public class Ea {
         k.cfM = mult;
     }
 
+    /** Triple Indicator: Fisher Transform, the same formula as the TradingView built-in. */
+    static void ensureFi(Ctx k) {
+        if (k.fi != null) return;
+        int n = k.x.n, len = 9;
+        double[] h = k.x.h, l = k.x.l;
+        k.fi = new double[n];
+        double val = 0, f = 0;
+        for (int i = 0; i < n; i++) {
+            double hi = -1e300, lo = 1e300;
+            for (int q = Math.max(0, i - len + 1); q <= i; q++) {
+                double m = (h[q] + l[q]) / 2;
+                hi = Math.max(hi, m); lo = Math.min(lo, m);
+            }
+            double hl2 = (h[i] + l[i]) / 2;
+            double v = 0.66 * ((hl2 - lo) / Math.max(hi - lo, 0.001) - 0.5) + 0.67 * val;
+            if (v > 0.99) v = 0.999; else if (v < -0.99) v = -0.999;
+            val = v;
+            f = 0.5 * Math.log((1 + val) / (1 - val)) + 0.5 * f;
+            k.fi[i] = f;
+        }
+    }
+
     /** Exhaustion Fade: 9 EMA and the running average of the typical price since the UTC day started. */
     static void ensureEf(Ctx k) {
         if (k.ema9 != null) return;
@@ -611,6 +640,9 @@ public class Ea {
         // Trendline Break: the last two swing highs and swing lows (older = 1, newer = 2) with their candle numbers
         double tbH1, tbH2, tbL1, tbL2;
         int tbH1b = -1, tbH2b = -1, tbL1b = -1, tbL2b = -1;
+        // Triple Indicator: the armed signal candle (1 = buy, -1 = sell, 0 = none)
+        int trArm, trBar = -1000;
+        double trHi, trLo, trSl;
         long ibDay = -1;        // 18-Day MA Breakout: signals already taken today
         boolean ibL, ibS;
         int tpN;                // Trend Pullback: signals on the current UTC day
@@ -957,6 +989,40 @@ public class Ea {
                 r.nm[1] = r.buy ? "Pullback to EMA20 closed back up, or Supertrend just turned up" : "Pullback to EMA20 closed back down, or Supertrend just turned down";
                 r.dt[1] = "pullback " + ((r.buy ? pullL : pullS) ? "yes" : "no") + "  Supertrend flip " + ((r.buy ? flipUp : flipDn) ? "yes" : "no") + "  stop distance " + f(r.buy ? c[i] - slL : slS - c[i]) + " (limit " + f(3 * atr) + ")";
                 r.sl = r.buy ? slL : slS;
+            } else if (TR.equals(id)) {
+                // TR: Triple Indicator (KpsoClub Crazy Strategy #10): Supertrend + Fisher Transform + rising ADX
+                ensureSt(k, 10, 3.0);
+                ensureFi(k);
+                int sd = k.stDir[i];
+                double f0 = k.fi[i], s0 = k.fi[i - 1], f1 = k.fi[i - 1], s1 = k.fi[i - 2];
+                boolean buyEv = (f0 > s0 && f1 <= s1 && f0 > 0) || (f0 > 0 && f1 <= 0 && f0 > s0);
+                boolean sellEv = (f0 < s0 && f1 >= s1 && f0 < 0) || (f0 < 0 && f1 >= 0 && f0 < s0);
+                boolean adxRise = x.ax[i] > x.ax[i - 1];
+                int turns = 0;
+                for (int q = i - 8; q <= i; q++) { double d1 = k.fi[q] - k.fi[q - 1], d0 = k.fi[q - 1] - k.fi[q - 2]; if ((d1 > 0) != (d0 > 0)) turns++; }
+                boolean sideways = turns > 3;
+                boolean hit = false;
+                int hitDir = 0;
+                double hitSl = 0;
+                if (st.trArm != 0) {
+                    if (i - st.trBar > (int) p.p3 || st.trArm != sd) st.trArm = 0;
+                    else if (i > st.trBar && (st.trArm == 1 ? c[i] > st.trHi : c[i] < st.trLo)) { hit = true; hitDir = st.trArm; hitSl = st.trSl; }
+                }
+                if (!hit && !sideways && adxRise) {
+                    if (sd == 1 && buyEv) { st.trArm = 1; st.trBar = i; st.trHi = h[i]; st.trLo = l[i]; st.trSl = Math.min(l[i - 1], l[i]); }
+                    else if (sd == -1 && sellEv) { st.trArm = -1; st.trBar = i; st.trHi = h[i]; st.trLo = l[i]; st.trSl = Math.max(h[i - 1], h[i]); }
+                }
+                int armDir = hit ? hitDir : st.trArm;
+                r.buy = armDir != 0 ? armDir == 1 : sd == 1;
+                a = armDir != 0;
+                b = hit;
+                r.nm[0] = r.buy ? "Signal candle: Supertrend green, Fisher turned up through its signal line and zero, ADX rising" : "Signal candle: Supertrend red, Fisher turned down through its signal line and zero, ADX rising";
+                r.dt[0] = "Supertrend " + (sd == 1 ? "GREEN" : "RED") + "  Fisher " + f(f0) + " (signal " + f(s0) + ")  ADX " + f(x.ax[i]) + (adxRise ? " rising" : " not rising") + "  Fisher turns in 10 candles " + turns + (sideways ? " (sideways, skipped)" : "");
+                r.nm[1] = r.buy ? "A candle closed above the signal candle's high" : "A candle closed below the signal candle's low";
+                r.dt[1] = armDir == 0 ? "no signal candle waiting" : "signal candle high " + f(st.trHi) + "  low " + f(st.trLo) + "  waiting " + (i - st.trBar) + " of " + (int) p.p3 + " candles";
+                if (hit) r.sl = hitDir == 1 ? hitSl - p.p4 * atr : hitSl + p.p4 * atr;
+                else if (st.trArm != 0) r.sl = st.trArm == 1 ? st.trSl - p.p4 * atr : st.trSl + p.p4 * atr;
+                else r.sl = r.buy ? Math.min(l[i - 1], l[i]) - p.p4 * atr : Math.max(h[i - 1], h[i]) + p.p4 * atr;
             } else if (EF.equals(id)) {
                 // EF: Exhaustion Fade (from the "80 % win rate" video, slides only; the VWAP is replaced by the day's average price)
                 ensureEf(k);
@@ -1096,6 +1162,7 @@ public class Ea {
             if (TP.equals(id)) st.tpN++;
             if (TD.equals(id)) st.obArm = false;      // one entry per order block
             if (SM.equals(id)) st.smDir = 0;          // one entry per SMC set-up
+            if (TR.equals(id)) st.trArm = 0;          // one entry per signal candle
             if (IB.equals(id)) { if (r.buy) st.ibL = true; else st.ibS = true; }      // one entry per side per day
         }
         // Sniper: the swing is confirmed when the candle closes, after any touch during that candle
