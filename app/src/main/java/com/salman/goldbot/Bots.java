@@ -41,7 +41,7 @@ public class Bots {
     }
 
     static String baseName(String b) {
-        return Ea.isNew(b) ? Ea.name(b) : "sk".equals(b) ? "SK" : "EMA + ADX";
+        return Step17.is(b) ? Ea.name(b) : "Old " + (Ea.isNew(b) ? Ea.name(b) : "sk".equals(b) ? "SK" : "EMA + ADX");
     }
 
     static String name(String id) {

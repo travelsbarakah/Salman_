@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        G.once(getSharedPreferences("bot", 0));
         sp = getSharedPreferences("bot", 0);
         Deriv.costSp = sp;
         if (Build.VERSION.SDK_INT >= 33) {

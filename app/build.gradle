@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.salman.goldbot'
     compileSdk 34
-    defaultConfig { applicationId 'com.salman.goldbot'; minSdk 26; targetSdk 34; versionCode 29; versionName '29.0' }
+    defaultConfig { applicationId 'com.salman.goldbot'; minSdk 26; targetSdk 34; versionCode 30; versionName '30.0' }
     signingConfigs {
         debug {
             storeFile file('debug.keystore')

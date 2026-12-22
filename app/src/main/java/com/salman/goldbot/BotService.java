@@ -24,6 +24,7 @@ public class BotService extends Service {
 
     public int onStartCommand(Intent i, int f, int id) {
         sp = getSharedPreferences("bot", 0);
+        G.once(sp);
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel("run", "Bot running", NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(new NotificationChannel("sig", "Signals", NotificationManager.IMPORTANCE_HIGH));
@@ -279,12 +280,16 @@ public class BotService extends Service {
         int maxOpen = neu ? Ea.params(P, bs).max : 0;   // 0 = no limit
         boolean buy = side.equals("BUY");
         double raw = r2(stake * mult * Math.abs(entry - slP) / entry);
+        boolean g = Step17.is(bs);
+        if (g) ownEa = false;
         double slUsd = neu ? (ownEa ? Ea.safeUsd(bs, stake, mult, entry, slP) : Math.min(r2(stake * Ea.CAP), raw)) : raw;
         double tpUsd = (!ownEa && mode.equals("r12")) ? r2(slUsd * 2.0) : 0;
         double dist = slUsd / (stake * mult) * entry;                 // price distance of the stop Deriv holds
         double derivPx = buy ? entry - dist : entry + dist;
         double tpPx = tpUsd > 0 ? (buy ? entry + 2 * dist : entry - 2 * dist) : 0;
         double vsl = ownEa ? slP : derivPx;
+        if (g && mode.equals("own")) { tpUsd = r2(stake * mult * 6.0 / entry); tpPx = buy ? entry + 6 : entry - 6; }
+        else if (g) vsl = slP;
         String type = sp.getString("acct_type", "");
         String why = "";
         if (!type.equals("demo")) why = "No demo account selected (Accounts tab)";
@@ -378,6 +383,7 @@ public class BotService extends Service {
 
     /** update 13: trailing stop and 3 candle exit for open trades of ANY strategy (the app closes the trade at market) */
     void manageGen(String id, double[] o, double[] h, double[] l, double[] c, long[] ea, int L, double curPx) {
+        if (Step17.is(Bots.base(id))) { G.manage(this, id, o, h, l, c, ea, L, curPx); return; }
         if (dv == null || !dv.trdUp) return;
         SharedPreferences P = Bots.prefs(sp, id);
         double stake = dd(P.getString("stake", "10"), 10);
@@ -459,7 +465,7 @@ public class BotService extends Service {
         final String sym = Ea.sym(P, bs);
         final CountDownLatch lt = new CountDownLatch(1);
         final String[] res = new String[1];
-        final int count = neu ? Ea.liveCount(bs, Ea.params(P, bs), tf) : sk ? 500 : 400;
+        final int count = Step17.is(bs) ? 5000 : neu ? Ea.liveCount(bs, Ea.params(P, bs), tf) : sk ? 500 : 400;
         WebSocket ws = cl.newWebSocket(new Request.Builder().url(URL).build(), new WebSocketListener() {
             public void onOpen(WebSocket x, Response r) {
                 x.send("{\"ticks_history\":\"" + sym + "\",\"adjust_start_time\":1,\"count\":" + count + ",\"end\":\"latest\",\"granularity\":" + tf + ",\"style\":\"candles\"}");
@@ -491,7 +497,19 @@ public class BotService extends Service {
         double entry, sl, tp;
         String info;
         String sname;
-        if (neu) {
+        if (Step17.is(bs)) {
+            sname = Bots.name(lid);
+            Step17.Result r = Step17.run(bs.charAt(1) - '1', new Step17.Cfg(bs.charAt(1) - '1'), false, o, h, l, c, ea);
+            Step17.Trade t = r.open;
+            fire = t != null && t.start == L && P.getLong(bs + "_last", 0) != ep;
+            if (fire) P.edit().putLong(bs + "_last", ep).apply();
+            buy = t != null && t.side == 1; entry = c[L]; sl = t != null ? t.sl : c[L]; tp = buy ? entry + 6 : entry - 6;
+            String tl = r.trend[L] == 1 ? "UP" : r.trend[L] == -1 ? "DOWN" : "NEUTRAL";
+            info = Ea.symName(sym) + " " + f(c[L]) + "  |  Trend " + tl;
+            String[] nm = {"Trend line", "Indicator trade open", "Entry on last candle"};
+            boolean[] ok = {r.trend[L] != 0, t != null, t != null && t.start == L};
+            for (int i = 0; i < 3; i++) { JSONObject q = new JSONObject(); q.put("n", nm[i]); q.put("ok", ok[i]); q.put("v", i == 0 ? tl : ""); q.put("on", true); fl.put(q); }
+        } else if (neu) {
             sname = Bots.name(lid);
             boolean[] en = Strat.parseOn(P.getString(bs + "_fon", ""));
             Ea.P ep8 = Ea.params(P, bs);
@@ -541,12 +559,12 @@ public class BotService extends Service {
             if (fire) P.edit().putLong("lastT", ep).apply();
         }
         manageGen(lid, o, h, l, c, ea, L, curPx);
-        if (fire && P.getBoolean(bs + "_cc", false) && !(buy ? c[L] > o[L] : c[L] < o[L])) {   // update 18: the signal candle must close in the signal direction
+        if (fire && !Step17.is(bs) && P.getBoolean(bs + "_cc", false) && !(buy ? c[L] > o[L] : c[L] < o[L])) {   // update 18: the signal candle must close in the signal direction
             fire = false;
             if (sk) P.edit().putLong("sk_day", -1).apply();   // SK: the day is not used up
             info = info + "  |  Signal skipped: last candle not " + (buy ? "green" : "red");
         }
-        if (fire && P.getBoolean(bs + "_rev", false)) {   // update 17: Reverse Logic of this strategy - BUY becomes SELL and SELL becomes BUY, stop on the other side of the entry
+        if (fire && !Step17.is(bs) && P.getBoolean(bs + "_rev", false)) {   // update 17: Reverse Logic of this strategy - BUY becomes SELL and SELL becomes BUY, stop on the other side of the entry
             buy = !buy;
             sl = 2 * entry - sl;
             tp = 2 * entry - tp;
