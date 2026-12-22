@@ -11,7 +11,7 @@ import java.util.*;
 public class Bots {
     static final int MAX = 5;
 
-    static boolean validBase(String b) { return "ea".equals(b) || "sk".equals(b) || Ea.isNew(b); }
+    static boolean validBase(String b) { return Step17.is(b); }
 
     static String base(String id) {
         int p = id.indexOf('#');

@@ -288,7 +288,7 @@ public class BotService extends Service {
         double derivPx = buy ? entry - dist : entry + dist;
         double tpPx = tpUsd > 0 ? (buy ? entry + 2 * dist : entry - 2 * dist) : 0;
         double vsl = ownEa ? slP : derivPx;
-        if (g && mode.equals("own")) { tpUsd = r2(stake * mult * 6.0 / entry); tpPx = buy ? entry + 6 : entry - 6; }
+        if (g && mode.equals("own")) { tpUsd = r2(stake * mult * G.cfg(sp, P, bs).tp / entry); tpPx = buy ? entry + G.cfg(sp, P, bs).tp : entry - G.cfg(sp, P, bs).tp; }
         else if (g) vsl = slP;
         String type = sp.getString("acct_type", "");
         String why = "";
@@ -499,11 +499,11 @@ public class BotService extends Service {
         String sname;
         if (Step17.is(bs)) {
             sname = Bots.name(lid);
-            Step17.Result r = Step17.run(bs.charAt(1) - '1', new Step17.Cfg(bs.charAt(1) - '1'), false, o, h, l, c, ea);
+            Step17.Result r = Step17.run(bs.charAt(1) - '1', G.cfg(sp, P, bs), G.smooth(sp), o, h, l, c, ea);
             Step17.Trade t = r.open;
             fire = t != null && t.start == L && P.getLong(bs + "_last", 0) != ep;
             if (fire) P.edit().putLong(bs + "_last", ep).apply();
-            buy = t != null && t.side == 1; entry = c[L]; sl = t != null ? t.sl : c[L]; tp = buy ? entry + 6 : entry - 6;
+            buy = t != null && t.side == 1; entry = c[L]; sl = t != null ? t.sl : c[L]; tp = buy ? entry + G.cfg(sp, P, bs).tp : entry - G.cfg(sp, P, bs).tp;
             String tl = r.trend[L] == 1 ? "UP" : r.trend[L] == -1 ? "DOWN" : "NEUTRAL";
             info = Ea.symName(sym) + " " + f(c[L]) + "  |  Trend " + tl;
             String[] nm = {"Trend line", "Indicator trade open", "Entry on last candle"};

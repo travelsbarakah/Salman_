@@ -288,6 +288,13 @@ public class MainActivity extends Activity {
         // update 16: P() = the settings of the open bot (bot 1 uses the plain keys, bots 2 to 5 their own copy), B() = its strategy
         SharedPreferences P() { return Bots.prefs(sp, curId()); }
         String B() { return Bots.base(curId()); }
+        @JavascriptInterface public void gtStart(String ids, int tf, int days) { GTest.start(sp, getFilesDir(), ids, tf, days); }
+        @JavascriptInterface public String gtState() { return GTest.state; }
+        @JavascriptInterface public String gCfg() { return Step17.is(B()) ? G.json(sp, P(), B()) : "{}"; }
+        @JavascriptInterface public void gSet(String k, String v) {
+            if (!Step17.is(B())) return;
+            if (G.global(k)) sp.edit().putString("g_" + k, v).apply(); else P().edit().putString(B() + "_g_" + k, v).apply();
+        }
         @JavascriptInterface public String stratCfg() { return P().getString("stake", "10") + "," + P().getString("mult", "") + "," + sp.getString("lim", "30"); }
         @JavascriptInterface public void stratSave(String stake, String mult, String lim) {
             P().edit().putString("stake", String.valueOf(d(stake, 10))).putString("mult", String.valueOf((long) d(mult, 100))).apply();
@@ -295,8 +302,8 @@ public class MainActivity extends Activity {
         }
         // update 6, 7, 8, 12 and 16: strategy page (cur = the bot whose page is open, e.g. ea, sk, sb, sn, bb, rs, st, dn, mc, pa, br, bo, or sn#2 for an extra bot)
         String curId() {
-            String s = sp.getString("cur", "ea");
-            return Bots.valid(s) ? s : "ea";
+            String s = sp.getString("cur", "g1");
+            return Bots.valid(s) ? s : "g1";
         }
         boolean isSk() { return B().equals("sk"); }
         String fmt(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v); }

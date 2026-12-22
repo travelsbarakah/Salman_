@@ -7,11 +7,12 @@ public final class Step17 {
   public static boolean is(String id){ return id!=null&&id.length()==2&&id.charAt(0)=='g'&&id.charAt(1)>='1'&&id.charAt(1)<='5'; }
   public static final String[] NAMES={"GB EA","GB ST","GB BB","GB EF","GB TR"};
   /** one closed candle for a live trade with a trailing exit: exit price or NaN; moves p.sl */
-  public static double manage(Trade p,int mode,int i,double[] o,double[] h,double[] l,double[] c){
+  public static double manage(Trade p,int mode,boolean keep,int i,double[] o,double[] h,double[] l,double[] c){
     boolean buy=p.side==1;
     if(buy?l[i]<=p.sl:h[i]>=p.sl) return p.sl;
     boolean three=i>=2; for(int j=0;j<3&&three;j++) three=buy?c[i-j]>o[i-j]:c[i-j]<o[i-j];
     if(mode==TRAIL3&&i-p.start>=3&&three) return c[i];
+    if(keep&&(c[i]-p.entry)*p.side<=0) return Double.NaN;
     for(int j=i-1;j>=0;j--) if(buy?c[j]>o[j]:c[j]<o[j]){
       double g=buy?l[j]:h[j];
       if(buy?c[i]>o[i]&&g<c[i]:c[i]<o[i]&&g>c[i]) p.sl=buy?Math.max(p.sl,g):Math.min(p.sl,g);
@@ -20,7 +21,7 @@ public final class Step17 {
   public static final class Cfg {
     public boolean on=true, trend, line=false, adxLv, adxUp, keepFirst=false, bufOn=false;
     public double adxMin=20, atrMin=0, buf=0.5, sl=3, tp=6; public int mode=FIXED;
-    public double stFac=3, bbDev=1.5, efK=1.5; public int stPer=10, bbLen=20, wait=3;
+    public double stFac=3, bbDev=1.5, efK=1.5; public int stPer=10, bbLen=20, wait=3, piv=5, emaLen=50, slope=5;
     public Cfg(int id){ trend=id!=EF; adxLv=adxUp=id==EA; }
   }
   public static final class Trade {
@@ -31,7 +32,7 @@ public final class Step17 {
 
   public static Result run(int id, Cfg k, boolean smooth, double[] o, double[] h, double[] l, double[] c, long[] t){
     int n=c.length; Result res=new Result(); res.trend=new int[n];
-    double[] e9=ema(c,9), e20=ema(c,20), e50=ema(c,50), e200=ema(c,200);
+    double[] e9=ema(c,9), e20=ema(c,20), e50=ema(c,50), e200=ema(c,200), trE=ema(c,k.emaLen);
     double[] tr=new double[n], tr1=nan(n), pd=nan(n), md=nan(n), hl2=new double[n];
     for(int i=0;i<n;i++){ hl2[i]=(h[i]+l[i])/2;
       tr[i]= i==0? h[i]-l[i] : Math.max(h[i]-l[i],Math.max(Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1])));
@@ -52,12 +53,12 @@ public final class Step17 {
     Trade p=null;
     for(int i=0;i<n;i++){
       // trend line (swing strength 5, EMA 50, slope 5)
-      if(i>=10){ int q=i-5; boolean ph=true, pl=true;
-        for(int j=1;j<=5;j++){ if(h[q-j]>h[q]||h[q+j]>=h[q]) ph=false; if(l[q-j]<l[q]||l[q+j]<=l[q]) pl=false; }
+      if(i>=2*k.piv){ int q=i-k.piv; boolean ph=true, pl=true;
+        for(int j=1;j<=k.piv;j++){ if(h[q-j]>h[q]||h[q+j]>=h[q]) ph=false; if(l[q-j]<l[q]||l[q+j]<=l[q]) pl=false; }
         if(ph){prevH=lastH; lastH=h[q];} if(pl){prevL=lastL; lastL=l[q];} }
-      boolean up= lastH>prevH&&lastL>prevL&&c[i]>lastL&&c[i]>e50[i]&&i>=5&&e50[i]>e50[i-5];
-      boolean dn= lastH<prevH&&lastL<prevL&&c[i]<lastH&&c[i]<e50[i]&&i>=5&&e50[i]<e50[i-5];
-      int raw=up?1:dn?-1:0; held= raw!=0?raw: held!=0?held: c[i]>=e50[i]?1:-1;
+      boolean up= lastH>prevH&&lastL>prevL&&c[i]>lastL&&c[i]>trE[i]&&i>=k.slope&&trE[i]>trE[i-k.slope];
+      boolean dn= lastH<prevH&&lastL<prevL&&c[i]<lastH&&c[i]<trE[i]&&i>=k.slope&&trE[i]<trE[i-k.slope];
+      int raw=up?1:dn?-1:0; held= raw!=0?raw: held!=0?held: c[i]>=trE[i]?1:-1;
       int trend=smooth?held:raw; res.trend[i]=trend;
       // day average, resets 00:00 UTC
       dayAvgPrev= cnt==0?Double.NaN:sumTp/cnt;
