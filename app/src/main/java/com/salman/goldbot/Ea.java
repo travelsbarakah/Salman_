@@ -43,13 +43,12 @@ public class Ea {
 
     static boolean isEa(String id) { return SB.equals(id) || SN.equals(id) || BB.equals(id); }
 
-    static boolean isStd(String id) { return Step17.is(id) || RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id) || BO.equals(id) || TP.equals(id) || TD.equals(id) || SM.equals(id) || isCf(id) || IB.equals(id) || EF.equals(id) || TB.equals(id) || TR.equals(id); }
+    static boolean isStd(String id) { return RS.equals(id) || ST.equals(id) || DN.equals(id) || MC.equals(id) || PA.equals(id) || BR.equals(id) || BO.equals(id) || TP.equals(id) || TD.equals(id) || SM.equals(id) || isCf(id) || IB.equals(id) || EF.equals(id) || TB.equals(id) || TR.equals(id); }
 
     /** true for every strategy that runs through this class (the 3 EA ones and the 6 added in update 12) */
     static boolean isNew(String id) { return isEa(id) || isStd(id); }
 
     static String name(String id) {
-        if (Step17.is(id)) return Step17.NAMES[id.charAt(1) - '1'];
         if (RS.equals(id)) return "RSI Pullback (EMA200)";
         if (ST.equals(id)) return "Supertrend";
         if (DN.equals(id)) return "Donchian Breakout";
@@ -80,7 +79,6 @@ public class Ea {
 
     /** live exit choice of a strategy: own, r12, trail or c3 (update 13). Only the three EA strategies have a real "own" exit; for the others own = r12. */
     static String exMode(SharedPreferences sp, String id) {
-        if (Step17.is(id)) { String g = sp.getString(id + "_ex", "own"); return g.equals("trail") || g.equals("c3") ? g : "own"; }
         String m = sp.getString(id + "_ex", "own");
         if (!(m.equals("own") || m.equals("r12") || m.equals("trail") || m.equals("c3") || m.equals("tc3"))) m = "own";
         if (m.equals("own") && !isEa(id)) m = "r12";

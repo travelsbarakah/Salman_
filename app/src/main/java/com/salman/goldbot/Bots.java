@@ -11,7 +11,7 @@ import java.util.*;
 public class Bots {
     static final int MAX = 5;
 
-    static boolean validBase(String b) { return Step17.is(b); }
+    static boolean validBase(String b) { return "ea".equals(b) || "sk".equals(b) || Ea.isNew(b); }
 
     static String base(String id) {
         int p = id.indexOf('#');
@@ -41,7 +41,7 @@ public class Bots {
     }
 
     static String baseName(String b) {
-        return Step17.is(b) ? Ea.name(b) : "Old " + (Ea.isNew(b) ? Ea.name(b) : "sk".equals(b) ? "SK" : "EMA + ADX");
+        return Ea.isNew(b) ? Ea.name(b) : "sk".equals(b) ? "SK" : "EMA + ADX";
     }
 
     static String name(String id) {

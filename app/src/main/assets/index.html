@@ -571,22 +571,7 @@ var SD={
 function stJ(){var s={};try{s=JSON.parse(Bot.state())}catch(e){}return s}
 function tfName(g){for(var i=0;i<STFS.length;i++)if(STFS[i][0]===g)return STFS[i][1];return g+'s'}
 function openStrat(k,from){sFrom=from||'list';applyMode=(sFrom==='chart'||sFrom==='dup');sview='det';cur=k;Bot.setCur(k);if(sFrom==='chart'){Bot.setTf(apBest(k));if(sd(k).syms)Bot.setSym(sym)}var c=Bot.stratCfg().split(',');$('s_stake').value=c[0]||'10';$('s_mult').value=c[1]||ls('mult')||'100';$('s_lim').value=c[2]||'30';
- $('s_title').textContent=botName(k);$('s_desc').textContent=sd(k).desc;loadTfCfg();tfChips();exChips();revChip();ccChip();gRender();ref()}
-function gRender(){var b=baseOf(cur),g=/^g\d$/.test(b),box=$('g_set');
- if(!box){box=document.createElement('div');box.id='g_set';$('s_tfl').parentNode.insertBefore(box,$('s_tfl'))}
- var hide=[$('s_tfl'),$('s_tfl').nextElementSibling,$('s_rule').parentNode];
- ['s_cc','s_rev'].forEach(function(i){var l=$(i).parentNode;hide.push(l,l.previousElementSibling,l.nextElementSibling)});
- hide.forEach(function(e){e.style.display=g?'none':''});if(g)$('s_x5w').style.display='none';
- box.style.display=g?'':'none';if(!g){box.innerHTML='';return}
- var v=JSON.parse(Bot.gCfg());
- function sw(k,t){return '<div class="line" onclick="gTog(\''+k+'\','+(!v[k])+')"><span>'+t+'</span><span>'+(v[k]?'ON':'OFF')+'</span></div>'}
- function nu(k,t){return '<label>'+t+'</label><input type="number" inputmode="decimal" value="'+v[k]+'" onchange="Bot.gSet(\''+k+'\',this.value);gRender()">'}
- var own={g1:nu('atrMin','ATR minimum (price, 0 = off)'),g2:nu('stPer','Supertrend ATR period')+nu('stFac','Supertrend factor'),g3:nu('bbLen','Bollinger length')+nu('bbDev','Bollinger deviation'),g4:nu('efK','Distance from 9 EMA and day average (x ATR)'),g5:nu('wait','Candles the break may wait')}[b];
- box.innerHTML='<h3>Filters</h3>'+sw('flt','Trend filter')+sw('line','Line follow (EMA 50 / 200)')+sw('adxLv','ADX level filter')+sw('adxUp','ADX rising filter')+nu('adxMin','ADX minimum')+
-  '<h3>Strategy settings</h3>'+own+'<h3>SL / TP (price units)</h3>'+nu('sl','SL distance (fixed exit)')+nu('tp','TP distance (fixed exit)')+
-  sw('keep','Keep first SL until in profit (trailing exits)')+sw('bufOn','First SL buffer (trailing exits)')+nu('buf','Buffer size (x ATR)')+
-  '<h3>Market trend (all five GB)</h3>'+sw('smooth','Smooth trend line (no grey)')+nu('piv','Swing strength')+nu('ema','EMA length')+nu('slope','EMA slope lookback')}
-function gTog(k,on){Bot.gSet(k,on?'1':'0');gRender()}
+ $('s_title').textContent=botName(k);$('s_desc').textContent=sd(k).desc;loadTfCfg();tfChips();exChips();revChip();ccChip();ref()}
 function backStrat(){if(applyNew){var nn=applyNew;applyNew=null;if(!(Bot.running()&&isLive(nn)))Bot.delBot(nn)}if(sFrom==='chart'){applyMode=false;sview='list';tab('trade');return}if(sFrom==='dup'){applyMode=false;openBot(dupSrc);return}if(sFrom==='bv'){openBot(cur);return}sview='list';ref()}
 function saveAll(){Bot.stratSave($('s_stake').value,$('s_mult').value,$('s_lim').value);Bot.tfSave($('s_adx').value,$('s_atr').value,$('s_sh').value,$('s_eh').value,$('s_x5').value)}
 function saveStrat(){saveAll();toast('Saved')}
@@ -620,7 +605,7 @@ var LIVE_EX={own:"The EA's own exit rules: the app closes the trade (the phone m
  c3:"Stop loss from the strategy (held by Deriv). The app closes the trade at the close after 3 candles in a row in your direction, only while in profit. The phone must stay on.",
  tc3:"Stop loss from the strategy until the trade is in profit. Once it is in profit, the trailing stop starts (lowest low / highest high of the last 3 candles, never moves back) and the 3 candles count starts too. The count restarts at 0 on a candle against you or when the profit is gone. Whichever comes first closes the trade. The phone must stay on."};
 function exChips(){var m=Bot.exOf(cur),ea3=(['sb','sn','bb'].indexOf(baseOf(cur))>=0);
- $('s_exs').innerHTML=T_MODES.filter(function(t){return /^g/.test(cur)?['own','trail','c3'].indexOf(t[0])>=0:t[0]!=='own'||ea3}).map(function(t){return '<div class="chip'+(m===t[0]?' on':'')+'" onclick="pickEx(\''+t[0]+'\')">'+esc(t[1])+'</div>'}).join('');
+ $('s_exs').innerHTML=T_MODES.filter(function(t){return t[0]!=='own'||ea3}).map(function(t){return '<div class="chip'+(m===t[0]?' on':'')+'" onclick="pickEx(\''+t[0]+'\')">'+esc(t[1])+'</div>'}).join('');
  $('s_exh').textContent=LIVE_EX[m]||''}
 function pickEx(m){Bot.setEx(cur,m);exChips();toast('Exit logic saved. It is used for new trades.')}
 function clearTr(){ask('Clear the trade lists of all strategies?','Clear',function(){Bot.clearTrades();ref()})}
@@ -775,11 +760,6 @@ function tTogRev(id){tRev[id]=!tRevGet(id);testRender()}
 var tview='list',tCur=null,tShown=0,tLastDone=-1,tWasRun=false;
 (function(){var o=null;try{o=JSON.parse(ls('t_sel')||'null')}catch(e){}
  if(o){if(o.st&&o.st.length)tSel.st=o.st.filter(function(x){return tName(x)!==''});if(o.tfs&&o.tfs.length)tSel.tfs=o.tfs;if(o.modes&&o.modes.length)tSel.modes=o.modes;if(o.days)tSel.days=o.days;if(o.assets)tSel.assets=o.assets.filter(function(x){return x==='frxXAUUSD'||x==='cryBTCUSD'||x==='cryETHUSD'})}})();
-Object.keys(SD).concat(['ea','sk']).forEach(function(k){if(SD[k]&&SD[k].name)SD[k].name='Old '+SD[k].name});
-T_ST.forEach(function(t){t[1]='Old '+t[1]});
-['EA','ST','BB','EF','TR'].forEach(function(n,i){var k='g'+(i+1),d=['EMA 50/200 with EMA 20 cross. Filters: trend, ADX above 20, ADX rising','Supertrend flip with EMA 200. Filter: trend','Bollinger 20 / 1.5 reclaim. Filter: trend','Exhaustion fade. No filter','Fisher signal then breakout. Filter: trend'][i];
-SD[k]={name:'GB '+n,tfs:[60,300,900],syms:1,tg:[2],nb:4,desc:d+'. Gold Bot Step 17 rules.',rule:'Exit: own = SL 3.0 and TP 6.0 in price. Trailing SL, or 3 Candle = trailing plus 3 candle take profit. Other exit choices count as own.',fl:['Trend line','Indicator trade open','Entry on last candle'],lab:['Not used','Max trades at once (not used)','Not used','Not used','']};
-T_ST.splice(i,0,[k,'GB '+n])});
 function tName(s){for(var i=0;i<T_ST.length;i++)if(T_ST[i][0]===s)return T_ST[i][1];return ''}
 function tSave(){ls('t_sel',JSON.stringify({st:tSel.st,tfs:tSel.tfs,modes:tSel.modes,days:tSel.days,assets:tSel.assets}))}
 function tHas(a,v){return a.indexOf(v)>=0}
@@ -807,7 +787,7 @@ function modeLabel(m){for(var i=0;i<T_MODES.length;i++)if(T_MODES[i][0]===m)retu
 function testPick(id){tSel.st=[id];tSave();tab('test')}
 function testOpen(){if(tview==='det')return;testRender();tLoadList();tPoll()}
 function ddTog(){var e=$('t_slist');e.style.display=e.style.display==='none'?'block':'none'}
-function tAll(){tSel.st=tSel.st.length===T_ST.length-5?[]:T_ST.slice(5).map(function(t){return t[0]});tSave();testRender()}
+function tAll(){tSel.st=tSel.st.length===T_ST.length?[]:T_ST.map(function(t){return t[0]});tSave();testRender()}
 function tPickSt(id){tTog(tSel.st,id);tSave();testRender()}
 function tPickTf(g){tTog(tSel.tfs,g);tSave();testRender()}
 function tPickMode(m){tTog(tSel.modes,m);tSave();testRender()}
@@ -816,7 +796,7 @@ function tRef(){tSel.refresh=!tSel.refresh;testRender()}
 function testRender(){
  var names=tSel.st.map(tName);
  $('t_ddl').textContent=!names.length?'Choose strategies':(names.length<=2?names.join(', '):names.length+' strategies selected');
- $('t_slist').innerHTML='<div class="line" onclick="tAll()"><span class="mut">'+(tSel.st.length===T_ST.length-5?'Clear all':'Select all')+'</span></div>'+T_ST.filter(function(t){return !/^g\d$/.test(t[0])}).map(function(t){
+ $('t_slist').innerHTML='<div class="line" onclick="tAll()"><span class="mut">'+(tSel.st.length===T_ST.length?'Clear all':'Select all')+'</span></div>'+T_ST.map(function(t){
   var on=tHas(tSel.st,t[0]);
   return '<div class="line" onclick="tPickSt(\''+t[0]+'\')"><span style="display:flex;align-items:center;gap:10px"><span class="ck'+(on?' on':'')+'">'+(on?'&#10004;':'')+'</span>'+esc(t[1])+'</span><span class="mut">'+esc(symName(Bot.symOf(t[0])))+'</span></div>'}).join('');
  $('t_tfs').innerHTML=STFS.map(function(t){return '<div class="chip'+(tHas(tSel.tfs,t[0])?' on':'')+'" onclick="tPickTf('+t[0]+')">'+t[1]+'</div>'}).join('');
@@ -1202,21 +1182,4 @@ function tvTrades(r){return (r.tl||[]).map(function(x){return {buy:x[2]>0,t0:x[0
  setInterval(tPoll,1000);
  window.addEventListener('resize',draw);
 })();
-/* update 32: GB only */
-T_ST=T_ST.filter(function(t){return /^g\d$/.test(t[0])});
-var GT={ids:['g1','g2','g3','g4','g5'],tf:300,days:30},gtTm=null;
-function gtChip(on,t,f){return '<div class="chip'+(on?' on':'')+'" onclick="'+f+'">'+t+'</div>'}
-function gtDraw(){var S=JSON.parse(Bot.gtState()),h='<h3>Strategies</h3><div class="row">';
- T_ST.forEach(function(t){h+=gtChip(GT.ids.indexOf(t[0])>=0,t[1],"gtPick('"+t[0]+"')")});
- h+='</div><h3>Time frame</h3><div class="row">'+[[60,'M1'],[300,'M5'],[900,'M15']].map(function(x){return gtChip(GT.tf===x[0],x[1],'GT.tf='+x[0]+';gtDraw()')}).join('');
- h+='</div><h3>Past days</h3><div class="row">'+[7,30,90].map(function(d){return gtChip(GT.days===d,d,'GT.days='+d+';gtDraw()')}).join('');
- h+='</div><button class="bg" onclick="gtGo()">'+(S.run?'Testing...':'START TEST')+'</button><div class="mut">Uses each strategy\u2019s saved settings.</div>';
- if(S.err)h+='<div class="err">'+esc(S.err)+'</div>';
- (S.list||[]).forEach(function(x){h+='<div class="card"><b>'+x.name+'</b><div>Trades '+x.n+' | W '+x.w+' : L '+(x.n-x.w)+' | Win '+(x.n?Math.round(x.w*100/x.n):0)+'%</div><div>Net '+x.r.toFixed(1)+'R | Points '+x.pts.toFixed(2)+' | $'+x.usd.toFixed(2)+'</div>'+(x.comm?'':'<div class="mut">Commission not read yet, so not counted.</div>')+
-  x.rows.map(function(q){return '<div class="mut">'+new Date(q.t*1000).toLocaleString('en-GB',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' '+(q.s>0?'BUY':'SELL')+' '+q.r.toFixed(1)+'R '+q.code+' $'+q.usd.toFixed(2)+'</div>'}).join('')+'</div>'});
- $('p_test').innerHTML=h;clearTimeout(gtTm);if(S.run)gtTm=setTimeout(gtDraw,1000)}
-function gtPick(id){var i=GT.ids.indexOf(id);if(i<0)GT.ids.push(id);else GT.ids.splice(i,1);gtDraw()}
-function gtGo(){Bot.gtStart(GT.ids.join(','),GT.tf,GT.days);gtDraw()}
-testRender=gtDraw;
-testPick=testPickBot=function(k){GT.ids=[baseOf(k)];tab('test')};
 </script></body></html>
