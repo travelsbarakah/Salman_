@@ -299,6 +299,8 @@ public class MainActivity extends Activity {
         }
         boolean isSk() { return B().equals("sk"); }
         String fmt(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v); }
+        @JavascriptInterface public String gbDef() { return Gb.DEF; }
+        @JavascriptInterface public String gbRun(String rows, String cfg) { try { return Gb.run(rows, cfg); } catch (Exception e) { return ""; } }
         @JavascriptInterface public void setCur(String s) { sp.edit().putString("cur", Bots.valid(s) ? s : "ea").apply(); }
         @JavascriptInterface public String live() { return lives(); }
         @JavascriptInterface public int tfOf(String s) { return Bots.valid(s) ? Bots.tf(sp, s) : 900; }
@@ -324,6 +326,11 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public int tf() { return tfOf(curId()); }
         @JavascriptInterface public void setTf(int g) {
+            Prof.move(P(), B(), sym(), tf(), true);
+            applyTf(g);
+            Prof.move(P(), B(), sym(), tf(), false);
+        }
+        void applyTf(int g) {
             String c = B();
             if (Ea.isNew(c)) { if (g == 60 || g == 300 || g == 900) P().edit().putInt(c + "_tf", g).apply(); return; }
             if (isSk()) { if (g == 300 || g == 900) P().edit().putInt("sk_tf", g).apply(); return; }
@@ -333,6 +340,17 @@ public class MainActivity extends Activity {
         // symbol of the open bot (only the strategies from update 8 on can change it)
         @JavascriptInterface public String sym() { return Ea.sym(P(), B()); }
         @JavascriptInterface public void setSym(String s) {
+            Prof.move(P(), B(), sym(), tf(), true);
+            applySym(s);
+            Prof.move(P(), B(), sym(), tf(), false);
+        }
+        @JavascriptInterface public void setChart(int g, String s) {   // both at once, so no in-between chart is remembered
+            Prof.move(P(), B(), sym(), tf(), true);
+            applyTf(g);
+            if (s.length() > 0) applySym(s);
+            Prof.move(P(), B(), sym(), tf(), false);
+        }
+        void applySym(String s) {
             String c = B();
             if (Ea.isNew(c) && (Ea.GOLD.equals(s) || Ea.BTC.equals(s) || Ea.ETH.equals(s))) P().edit().putString(c + "_sym", s).apply();
         }
