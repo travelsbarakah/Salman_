@@ -1,19 +1,41 @@
 <!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>body{background:#111;color:#ddd;font:13px sans-serif;margin:6px}select,button{font-size:15px;padding:6px}canvas{width:100%;height:60vh;touch-action:none}textarea{width:100%;height:170px;background:#222;color:#ddd}td{padding:2px 8px}</style>
+<style>body{background:#111;color:#ddd;font:13px sans-serif;margin:6px}select,button{font-size:15px;padding:6px}canvas{width:100%;height:60vh;touch-action:none}details{border:1px solid #333;margin:4px 0;padding:6px}label{display:flex;justify-content:space-between;padding:5px 0}input[type=number]{width:80px;background:#222;color:#ddd}td{padding:2px 8px}</style>
 <button onclick="goBack()">Back</button> <select id=s><option value=cryBTCUSD>BTC<option value=frxXAUUSD>Gold</select> <select id=f><option value=60>1m<option value=300 selected>5m<option value=900>15m</select> <button onclick="z(.7)">+</button> <button onclick="z(1.4)">-</button> <b id=tr></b>
-<canvas id=v></canvas><table id=res></table><p>Settings for this asset and timeframe</p><textarea id=cf></textarea><button onclick="save()">Save</button> <button onclick="reset()">Default</button><div id=msg>Loading</div>
+<canvas id=v></canvas><table id=res></table><p>Settings for this asset and timeframe</p><div id=cf></div><button onclick="save()">Save</button> <button onclick="reset()">Default</button><div id=msg>Loading</div>
 <script>
 var K=[],D=[],ev=[],cnt=120,off=0,px=null,COL={EA:'#2a9d4b',ST:'#2962ff',BB:'#8bc34a',TR:'#999',LR:'#e040fb',SMC:'#00bcd4'};
 function $(i){return document.getElementById(i)}
 function key(){return 'gb.'+$('s').value+'.'+$('f').value}
-function load(){$('cf').value=localStorage.getItem(key())||Bot.gbDef();off=0;fetch_()}
+var S={};
+// name, label, type: b switch, n number, o switch with a value, x exit type
+var F='trend:Trend filter:b line:Line follow:b adx:ADX_level_filter:o rising:ADX_rising_filter:b exit:Exit_type:x sl:SL_distance_(fixed):n tp:TP_distance_(fixed):n keep:Keep_first_SL_until_in_profit:b buf:First_SL_buffer_(x_ATR):o';
+var X={EA:'atrmin:ATR_minimum:n',ST:'per:ATR_period:n factor:Factor:n',BB:'len:Bollinger_length:n dev:Deviation:n',TR:'wait:Candles_the_break_may_wait:n',
+LR:'rej:Rejection:b brk:Breakout:b ema200:EMA_200_line:b tline:Trend_line:b n:Untouched_candles:n block:Block_if_either_line_touched:b',
+SMC:'htf:Bias_timeframe_(minutes):n sweep:Sweep_required:b choch:CHoCH_only:b ob:Order_block_entry:b fvg:FVG_entry:b disc:Discount/premium:b fvgmin:FVG_min_(x_ATR):n swing:Swing_strength:n expiry:Setup_expiry:n slbuf:SL_beyond_sweep_(x_ATR):n',
+ALL:'atrk:ATR_trail_(x_ATR):n ber:Break-even_(R):n pivot:Trend_swing_strength:n ema:EMA_length:n slope:EMA_slope_lookback:n smooth:Smooth_trend_line:b'};
+X.SMC+=' htfon:x:-';
+function parse(t){var o={};t.split('\n').forEach(function(l){var w=l.trim().split(/\s+/),m=o[w.shift()]={};w.forEach(function(a){var p=a.split('=');m[p[0]]=p.length>1?p[1]:true})});return o}
+function ser(o){return Object.keys(o).map(function(k){return k+' '+Object.keys(o[k]).filter(function(n){return o[k][n]!==false}).map(function(n){return o[k][n]===true?n:n+'='+o[k][n]}).join(' ')}).join('\n')}
+function form(){var h='';['EA','ST','BB','TR','LR','SMC','ALL'].forEach(function(k){var m=S[k]=S[k]||{},list=(k==='ALL'?X.ALL:'on:Strategy_ON:b '+X[k].replace(' htfon:x:-','')+' '+F);
+ h+='<details><summary>'+(k==='ALL'?'Trail and trend settings':k)+'</summary>';
+ list.split(' ').forEach(function(f){var p=f.split(':'),n=p[0],t=p[2],at='data-k='+k+' data-n='+n,v=m[n],l=p[1].replace(/_/g,' ');
+  if(t==='b')h+='<label>'+l+'<input type=checkbox '+at+(v?' checked':'')+'></label>';
+  else if(t==='x')h+='<label>'+l+'<select '+at+'>'+['Fixed SL/TP','Trailing','Trailing + 3 candles','ATR trail','Break-even + ATR'].map(function(s,i){return '<option value='+(i+1)+(+v===i+1?' selected':'')+'>'+(i+1)+'. '+s}).join('')+'</select></label>';
+  else if(t==='o'){var val=v||m[n+'v']||(n==='adx'?20:1);h+='<label>'+l+'<span><input type=checkbox data-t=1 '+at+(v?' checked':'')+'> <input type=number step=any data-s=1 '+at+' value='+val+'></span></label>'}
+  else h+='<label>'+l+'<input type=number step=any '+at+' value="'+(v===undefined?'':v)+'"></label>'});
+ h+='</details>'});$('cf').innerHTML=h}
+document.addEventListener('change',function(e){var d=e.target.dataset,el=e.target;if(!d.k)return;var m=S[d.k],n=d.n;
+ if(d.t){var num=el.nextElementSibling.value;m[n]=el.checked?num:false;m[n+'v']=num}
+ else if(d.s){m[n+'v']=el.value;if(el.previousElementSibling.checked)m[n]=el.value}
+ else if(el.type==='checkbox')m[n]=el.checked;else if(el.value!=='')m[n]=el.value});
+function load(){S=parse(localStorage.getItem(key())||Bot.gbDef());form();off=0;fetch_()}
 function fetch_(){Bot.tcandles($('s').value,+$('f').value,3000)}
-function save(){localStorage.setItem(key(),$('cf').value);calc()}
-function reset(){localStorage.removeItem(key());$('cf').value=Bot.gbDef();calc()}
+function save(){localStorage.setItem(key(),ser(S));calc()}
+function reset(){localStorage.removeItem(key());S=parse(Bot.gbDef());form();calc()}
 function onEv(ch,j){if(ch!=='tc')return;var m=typeof j==='string'?JSON.parse(j):j;if(!m.candles){$('msg').textContent=m.error?m.error.message:'No data';return}
  if(m.echo_req&&(m.echo_req.ticks_history!==$('s').value||m.echo_req.granularity!=$('f').value))return;
  K=m.candles.slice(0,-1).map(function(x){return [x.epoch,+x.open,+x.high,+x.low,+x.close]});calc()}
-function calc(){if(!K.length)return;var out=Bot.gbRun(K.map(String).join(';'),$('cf').value);D=[];ev=[];var rows='<tr><td>Code<td>Win<td>Loss<td>Net R<td>Points';
+function calc(){if(!K.length)return;var out=Bot.gbRun(K.map(String).join(';'),ser(S));D=[];ev=[];var rows='<tr><td>Code<td>Win<td>Loss<td>Net R<td>Points';
  out.split('\n').forEach(function(line){var a=line.split(',');if(a[0]==='C')D.push([+a[1],+a[2],+a[3]]);else if(a[0]==='R')rows+='<tr><td>'+a.slice(1).join('<td>');else if(a[0])ev.push(a)});
  $('res').innerHTML=rows;var t=D.length?D[D.length-1][2]:0;$('tr').textContent='TREND: '+(t>0?'UP':t<0?'DOWN':'NEUTRAL');$('msg').textContent=out?'Updated':'Could not calculate, check settings';draw()}
 function draw(){var v=$('v'),W=v.width=v.clientWidth*2,H=v.height=v.clientHeight*2,g=v.getContext('2d');if(!D.length)return;

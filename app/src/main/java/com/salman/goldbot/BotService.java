@@ -30,6 +30,7 @@ public class BotService extends Service {
         Notification n = new Notification.Builder(this, "run").setContentTitle("Gold Bot running").setContentText("Strategies on: " + liveLabel()).setSmallIcon(android.R.drawable.ic_menu_compass).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
+        if (true) { stopSelf(); return START_NOT_STICKY; }   // update 37: old strategies are switched off
         if (wl == null) {
             wl = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gold:w");
             wl.acquire();
