@@ -28,7 +28,8 @@ document.addEventListener('change',function(e){var d=e.target.dataset,el=e.targe
  if(d.t){var num=el.nextElementSibling.value;m[n]=el.checked?num:false;m[n+'v']=num}
  else if(d.s){m[n+'v']=el.value;if(el.previousElementSibling.checked)m[n]=el.value}
  else if(el.type==='checkbox')m[n]=el.checked;else if(el.value!=='')m[n]=el.value});
-function load(){S=parse(localStorage.getItem(key())||Bot.gbDef());form();off=0;fetch_()}
+function tell(){if(window.parent!==window)parent.postMessage({gbSym:$('s').value},'*')}
+function load(){tell();S=parse(localStorage.getItem(key())||Bot.gbDef());form();off=0;fetch_()}
 function fetch_(){Bot.tcandles($('s').value,+$('f').value,3000)}
 function save(){localStorage.setItem(key(),ser(S));calc()}
 function reset(){localStorage.removeItem(key());S=parse(Bot.gbDef());form();calc()}
@@ -55,5 +56,5 @@ function z(m){cnt=Math.max(30,Math.min(600,cnt*m|0));draw()}
 $('v').ontouchstart=function(e){px=e.touches[0].clientX};
 $('v').ontouchmove=function(e){var x=e.touches[0].clientX,s=(x-px)/($('v').clientWidth/cnt);if(Math.abs(s)>=1){off+=s|0;px=x;draw()}};
 function goBack(){location.href='index.html';return true}
-$('s').onchange=$('f').onchange=function(){K=[];D=[];draw();load()};setInterval(fetch_,30000);load();
+$('s').onchange=$('f').onchange=function(){K=[];D=[];draw();load()};window.addEventListener('message',function(e){if(e.data&&e.data.tc)onEv('tc',e.data.tc)});if(window.parent!==window)document.querySelector('button').style.display='none';setInterval(fetch_,30000);load();
 </script>

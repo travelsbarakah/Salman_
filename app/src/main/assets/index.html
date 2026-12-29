@@ -56,14 +56,14 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 .bar{height:8px;background:#262c36;border-radius:4px;overflow:hidden;margin:8px 0}
 .bar i{display:block;height:100%;background:#3b82f6;width:0}
 .sc{padding:14px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
-</style><style>#n_bot,#n_test{display:none!important}</style></head><body>
+</style><style>#n_bot,#n_test,#syms,#tfs,#lp,#cv,#cerr{display:none!important}</style></head><body>
 <div class="top"><b>Gold Bot</b><span id="badge" class="badge">Not connected</span></div>
 
-<div id="p_trade" class="page"><button style="width:100%;padding:12px" onclick="location.href='gb.html'">Gold Bot Step 22 chart</button>
+<div id="p_trade" class="page">
  <div class="row"><div class="acc" id="curacct" style="flex:1">No account selected</div><div class="chip" onclick="tab('acc')">Change</div></div>
  <div class="row" id="syms"></div>
  <div class="row" id="tfs"></div>
- <button class="bg" style="font-size:16px;padding:12px;margin-bottom:8px" onclick="apOpen()">+ Apply strategy to this chart</button>
+ <iframe id="gbf" src="gb.html" style="width:100%;height:72vh;border:0"></iframe>
  <div class="lp" id="lp">--</div>
  <canvas id="cv"></canvas>
  <div class="err" id="cerr"></div>
@@ -73,7 +73,7 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
   <div><label>Stop loss ($ loss)</label><input id="sl" type="number" inputmode="decimal" placeholder="none"></div>
   <div><label>Take profit ($ gain)</label><input id="tp" type="number" inputmode="decimal" placeholder="none"></div>
  </div>
- <div class="two"><button class="bg" onclick="go('BUY')">BUY</button><button class="br" onclick="go('SELL')">SELL</button></div>
+ <div class="two"><button class="bg" onclick="go('BUY')">BUY <span class="gbn"></span></button><button class="br" onclick="go('SELL')">SELL <span class="gbn"></span></button></div>
  <h3>Open trades</h3>
  <div id="opens"><div class="mut c">No open trades</div></div>
 </div>
@@ -232,12 +232,12 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
  <div class="mut" id="ver" style="margin-bottom:6px"></div>
  <button class="bn" style="font-size:16px;padding:12px" id="ubtn" onclick="updClick()">Check for update</button>
  <div class="mut" id="umsg" style="margin:8px 0"></div>
- <h3>Screener settings</h3>
+ <div style="display:none"><h3>Screener settings</h3>
  <label>ADX minimum</label><input id="a" type="number" style="margin-bottom:8px">
  <label>ATR minimum (price units)</label><input id="b" type="number" style="margin-bottom:8px">
  <label>Start hour (UTC)</label><input id="c" type="number" style="margin-bottom:8px">
  <label>End hour (UTC)</label><input id="d" type="number" style="margin-bottom:12px">
- <button class="bg" style="font-size:17px;padding:13px" onclick="sv()">SAVE SCREENER</button>
+ <button class="bg" style="font-size:17px;padding:13px" onclick="sv()">SAVE SCREENER</button></div>
  <button class="bn" style="font-size:15px;padding:11px;margin-top:10px" onclick="Bot.battery()">Allow background (battery)</button>
  <h3>Start when the phone turns on</h3>
  <div class="chip" id="s_boot" onclick="bootTog()"></div>
@@ -483,7 +483,8 @@ function go(side){
  if(acct.account_type==='real')ask('REAL MONEY: '+side+' '+symName(sym)+', stake '+st+', x'+mu+'?',side,run);else run();
 }
 
-function onEv(ch,s){
+window.addEventListener('message',function(e){var d=e.data;if(!d||!d.gbSym)return;if(d.gbSym!==sym)pickSym(d.gbSym);document.querySelectorAll('.gbn').forEach(function(x){x.textContent=d.gbSym==='cryBTCUSD'?'BTC':'GOLD'})});
+function onEv(ch,s){if(ch==='tc'){var g=document.getElementById('gbf');if(g&&g.contentWindow)g.contentWindow.postMessage({tc:s},'*')}
  var m;try{m=JSON.parse(s)}catch(e){m=s}
  if(ch==='pub')onPub(m);
  else if(ch==='trd')onTrd(m);
