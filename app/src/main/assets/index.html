@@ -56,14 +56,16 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 .bar{height:8px;background:#262c36;border-radius:4px;overflow:hidden;margin:8px 0}
 .bar i{display:block;height:100%;background:#3b82f6;width:0}
 .sc{padding:14px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
-</style><style>#n_bot,#n_test,#syms,#tfs,#lp,#cv,#cerr{display:none!important}</style></head><body>
+</style><style>#n_bot,#n_test,#syms,#tfs,#lp,#cv,#cerr{display:none!important}</style><style>#gbroot select,button{font-size:15px;padding:6px}#gbroot canvas{width:100%;height:60vh;touch-action:none}#gbroot details{border:1px solid #333;margin:4px 0;padding:6px}#gbroot label{display:flex;justify-content:space-between;padding:5px 0}#gbroot input[type=number]{width:80px;background:#222;color:#ddd}#gbroot td{padding:2px 8px}</style><style>#gbroot>button{width:48px;display:inline-block;margin:0 4px}</style></head><body>
 <div class="top"><b>Gold Bot</b><span id="badge" class="badge">Not connected</span></div>
 
 <div id="p_trade" class="page">
  <div class="row"><div class="acc" id="curacct" style="flex:1">No account selected</div><div class="chip" onclick="tab('acc')">Change</div></div>
  <div class="row" id="syms"></div>
  <div class="row" id="tfs"></div>
- <iframe id="gbf" src="gb.html" style="width:100%;height:72vh;border:0"></iframe>
+<div id="gbroot"> <select id=gb_s><option value=cryBTCUSD>BTC<option value=frxXAUUSD>Gold</select> <select id=gb_f><option value=60>1m<option value=300 selected>5m<option value=900>15m</select> <button onclick="gbz(.7)">+</button> <button onclick="gbz(1.4)">-</button> <b id=gb_tr></b>
+<canvas id=gb_v></canvas><table id=gb_res></table><p>Settings for this asset and timeframe</p><div id=gb_cf></div><button onclick="gbsave()">Save</button> <button onclick="gbreset()">Default</button><div id=gb_msg>Loading</div>
+</div>
  <div class="lp" id="lp">--</div>
  <canvas id="cv"></canvas>
  <div class="err" id="cerr"></div>
@@ -483,8 +485,7 @@ function go(side){
  if(acct.account_type==='real')ask('REAL MONEY: '+side+' '+symName(sym)+', stake '+st+', x'+mu+'?',side,run);else run();
 }
 
-window.addEventListener('message',function(e){var d=e.data;if(!d||!d.gbSym)return;if(d.gbSym!==sym)pickSym(d.gbSym);document.querySelectorAll('.gbn').forEach(function(x){x.textContent=d.gbSym==='cryBTCUSD'?'BTC':'GOLD'})});
-function onEv(ch,s){if(ch==='tc'){var g=document.getElementById('gbf');if(g&&g.contentWindow)g.contentWindow.postMessage({tc:s},'*')}
+function onEv(ch,s){if(ch==='tc'&&window.gbEv)gbEv(s);
  var m;try{m=JSON.parse(s)}catch(e){m=s}
  if(ch==='pub')onPub(m);
  else if(ch==='trd')onTrd(m);
@@ -1184,4 +1185,59 @@ function tvTrades(r){return (r.tl||[]).map(function(x){return {buy:x[2]>0,t0:x[0
  setInterval(tPoll,1000);
  window.addEventListener('resize',draw);
 })();
-</script></body></html>
+</script><script>(function(){
+var K=[],D=[],ev=[],cnt=120,off=0,px=null,COL={EA:'#2a9d4b',ST:'#2962ff',BB:'#8bc34a',TR:'#999',LR:'#e040fb',SMC:'#00bcd4'};
+function $(i){return document.getElementById('gb_'+i)}
+function key(){return 'gb.'+$('s').value+'.'+$('f').value}
+var S={};
+// name, label, type: b switch, n number, o switch with a value, x exit type
+var F='trend:Trend filter:b line:Line follow:b adx:ADX_level_filter:o rising:ADX_rising_filter:b exit:Exit_type:x sl:SL_distance_(fixed):n tp:TP_distance_(fixed):n keep:Keep_first_SL_until_in_profit:b buf:First_SL_buffer_(x_ATR):o';
+var X={EA:'atrmin:ATR_minimum:n',ST:'per:ATR_period:n factor:Factor:n',BB:'len:Bollinger_length:n dev:Deviation:n',TR:'wait:Candles_the_break_may_wait:n',
+LR:'rej:Rejection:b brk:Breakout:b ema200:EMA_200_line:b tline:Trend_line:b n:Untouched_candles:n block:Block_if_either_line_touched:b',
+SMC:'htf:Bias_timeframe_(minutes):n sweep:Sweep_required:b choch:CHoCH_only:b ob:Order_block_entry:b fvg:FVG_entry:b disc:Discount/premium:b fvgmin:FVG_min_(x_ATR):n swing:Swing_strength:n expiry:Setup_expiry:n slbuf:SL_beyond_sweep_(x_ATR):n',
+ALL:'atrk:ATR_trail_(x_ATR):n ber:Break-even_(R):n pivot:Trend_swing_strength:n ema:EMA_length:n slope:EMA_slope_lookback:n smooth:Smooth_trend_line:b'};
+X.SMC+=' htfon:x:-';
+function parse(t){var o={};t.split('\n').forEach(function(l){var w=l.trim().split(/\s+/),m=o[w.shift()]={};w.forEach(function(a){var p=a.split('=');m[p[0]]=p.length>1?p[1]:true})});return o}
+function ser(o){return Object.keys(o).map(function(k){return k+' '+Object.keys(o[k]).filter(function(n){return o[k][n]!==false}).map(function(n){return o[k][n]===true?n:n+'='+o[k][n]}).join(' ')}).join('\n')}
+function form(){var h='';['EA','ST','BB','TR','LR','SMC','ALL'].forEach(function(k){var m=S[k]=S[k]||{},list=(k==='ALL'?X.ALL:'on:Strategy_ON:b '+X[k].replace(' htfon:x:-','')+' '+F);
+ h+='<details><summary>'+(k==='ALL'?'Trail and trend settings':k)+'</summary>';
+ list.split(' ').forEach(function(f){var p=f.split(':'),n=p[0],t=p[2],at='data-k='+k+' data-n='+n,v=m[n],l=p[1].replace(/_/g,' ');
+  if(t==='b')h+='<label>'+l+'<input type=checkbox '+at+(v?' checked':'')+'></label>';
+  else if(t==='x')h+='<label>'+l+'<select '+at+'>'+['Fixed SL/TP','Trailing','Trailing + 3 candles','ATR trail','Break-even + ATR'].map(function(s,i){return '<option value='+(i+1)+(+v===i+1?' selected':'')+'>'+(i+1)+'. '+s}).join('')+'</select></label>';
+  else if(t==='o'){var val=v||m[n+'v']||(n==='adx'?20:1);h+='<label>'+l+'<span><input type=checkbox data-t=1 '+at+(v?' checked':'')+'> <input type=number step=any data-s=1 '+at+' value='+val+'></span></label>'}
+  else h+='<label>'+l+'<input type=number step=any '+at+' value="'+(v===undefined?'':v)+'"></label>'});
+ h+='</details>'});$('cf').innerHTML=h}
+document.addEventListener('change',function(e){var d=e.target.dataset,el=e.target;if(!d.k)return;var m=S[d.k],n=d.n;
+ if(d.t){var num=el.nextElementSibling.value;m[n]=el.checked?num:false;m[n+'v']=num}
+ else if(d.s){m[n+'v']=el.value;if(el.previousElementSibling.checked)m[n]=el.value}
+ else if(el.type==='checkbox')m[n]=el.checked;else if(el.value!=='')m[n]=el.value});
+function tell(){var y=$('s').value;if(y!==sym)pickSym(y);document.querySelectorAll('.gbn').forEach(function(x){x.textContent=y==='cryBTCUSD'?'BTC':'GOLD'})}
+function load(){tell();S=parse(localStorage.getItem(key())||Bot.gbDef());form();off=0;fetch_()}
+function fetch_(){Bot.tcandles($('s').value,+$('f').value,3000)}
+function save(){localStorage.setItem(key(),ser(S));calc()}
+function reset(){localStorage.removeItem(key());S=parse(Bot.gbDef());form();calc()}
+function onEv(ch,j){if(ch!=='tc')return;var m=typeof j==='string'?JSON.parse(j):j;if(!m.candles){$('msg').textContent=m.error?m.error.message:'No data';return}
+ if(m.echo_req&&(m.echo_req.ticks_history!==$('s').value||m.echo_req.granularity!=$('f').value))return;
+ K=m.candles.slice(0,-1).map(function(x){return [x.epoch,+x.open,+x.high,+x.low,+x.close]});calc()}
+function calc(){if(!K.length)return;var out=Bot.gbRun(K.map(String).join(';'),ser(S));D=[];ev=[];var rows='<tr><td>Code<td>Win<td>Loss<td>Net R<td>Points';
+ out.split('\n').forEach(function(line){var a=line.split(',');if(a[0]==='C')D.push([+a[1],+a[2],+a[3]]);else if(a[0]==='R')rows+='<tr><td>'+a.slice(1).join('<td>');else if(a[0])ev.push(a)});
+ $('res').innerHTML=rows;var t=D.length?D[D.length-1][2]:0;$('tr').textContent='TREND: '+(t>0?'UP':t<0?'DOWN':'NEUTRAL');$('msg').textContent=out?'Updated':'Could not calculate, check settings';draw()}
+function draw(){var v=$('v'),W=v.width=v.clientWidth*2,H=v.height=v.clientHeight*2,g=v.getContext('2d');if(!D.length)return;
+ off=Math.max(0,Math.min(off,K.length-cnt));var a=K.length-cnt-off|0,b=a+cnt,S=K.slice(Math.max(0,a),b),hi=Math.max.apply(0,S.map(function(x){return x[2]})),lo=Math.min.apply(0,S.map(function(x){return x[3]})),w=(W-90)/cnt;
+ function X(i){return (i-a+.5)*w}function Y(p){return 30+(hi-p)/(hi-lo||1)*(H-60)}
+ function line(x1,y1,x2,y2,c,n){g.strokeStyle=c;g.lineWidth=n||2;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
+ function txt(s,x,y,c){g.fillStyle=c;g.fillText(s,x,y)}g.font='18px sans-serif';g.textAlign='center';
+ for(var i=Math.max(1,a);i<b;i++){var k=K[i],c=k[4]>=k[1]?'#26a69a':'#ef5350';line(X(i),Y(k[2]),X(i),Y(k[3]),c);line(X(i),Y(k[1]),X(i),Y(k[4])+1,c,w*.7);
+  line(X(i-1),Y(D[i-1][0]),X(i),Y(D[i][0]),'orange');line(X(i-1),Y(D[i-1][1]),X(i),Y(D[i][1]),D[i][2]>0?'#0c0':D[i][2]<0?'#f33':'#888',4)}
+ var stack={};ev.forEach(function(e){var i=+e[1];if(i<a||i>=b)return;var k=e[2],x=X(i);
+  if(e[0]==='S')line(x-w/2,Y(+e[3]),x+w/2,Y(+e[3]),'#f44');
+  else if(e[0]==='N')txt(k+e[4],x,Y(+e[3]),'#ff0');
+  else if(e[0]==='E'){var up=+e[3]>0,s=stack[i+'|'+up]=(stack[i+'|'+up]||0)+1;txt((up?'▲BUY ':'▼SELL ')+k,x,Y(up?K[i][3]:K[i][2])+(up?22:-10)*s,COL[k])}
+  else txt((+e[3]?'WIN ':'LOSS ')+k+' '+e[5],x,Y(+e[4]),+e[3]?'#0f0':'#f66')});
+ g.textAlign='right';[hi,(hi+lo)/2,lo,K[K.length-1][4]].forEach(function(p){txt(p.toFixed(2),W,Y(p),'#ccc')})}
+function z(m){cnt=Math.max(30,Math.min(600,cnt*m|0));draw()}
+$('v').ontouchstart=function(e){px=e.touches[0].clientX};
+$('v').ontouchmove=function(e){var x=e.touches[0].clientX,s=(x-px)/($('v').clientWidth/cnt);if(Math.abs(s)>=1){off+=s|0;px=x;draw()}};
+$('s').onchange=$('f').onchange=function(){K=[];D=[];draw();load()};window.gbEv=function(d){onEv('tc',d)};window.gbz=z;window.gbsave=save;window.gbreset=reset;setInterval(fetch_,30000);load();
+})();</script>
+</body></html>
