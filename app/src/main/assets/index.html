@@ -56,15 +56,14 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--mut)}
 .bar{height:8px;background:#262c36;border-radius:4px;overflow:hidden;margin:8px 0}
 .bar i{display:block;height:100%;background:#3b82f6;width:0}
 .sc{padding:14px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
-</style><style>#n_bot,#n_test,#syms,#tfs,#lp,#cv,#cerr{display:none!important}</style><style>#gbroot select,button{font-size:15px;padding:6px}#gbroot canvas{width:100%;height:60vh;touch-action:none}#gbroot details{border:1px solid #333;margin:4px 0;padding:6px}#gbroot label{display:flex;justify-content:space-between;padding:5px 0}#gbroot input[type=number]{width:80px;background:#222;color:#ddd}#gbroot td{padding:2px 8px}</style><style>#gbroot>button{width:48px;display:inline-block;margin:0 4px}</style></head><body>
+</style><style>#n_bot,#n_test,#syms,#tfs,#lp,#cv,#cerr{display:none!important}</style></head><body>
 <div class="top"><b>Gold Bot</b><span id="badge" class="badge">Not connected</span></div>
 
 <div id="p_trade" class="page">
  <div class="row"><div class="acc" id="curacct" style="flex:1">No account selected</div><div class="chip" onclick="tab('acc')">Change</div></div>
  <div class="row" id="syms"></div>
  <div class="row" id="tfs"></div>
-<div id="gbroot"> <select id=gb_s><option value=cryBTCUSD>BTC<option value=frxXAUUSD>Gold</select> <select id=gb_f><option value=60>1m<option value=300 selected>5m<option value=900>15m</select> <button onclick="gbz(.7)">+</button> <button onclick="gbz(1.4)">-</button> <b id=gb_tr></b>
-<canvas id=gb_v></canvas><table id=gb_res></table><p>Settings for this asset and timeframe</p><div id=gb_cf></div><button onclick="gbsave()">Save</button> <button onclick="gbreset()">Default</button><div id=gb_msg>Loading</div>
+
 </div>
  <div class="lp" id="lp">--</div>
  <canvas id="cv"></canvas>
@@ -1185,7 +1184,26 @@ function tvTrades(r){return (r.tl||[]).map(function(x){return {buy:x[2]>0,t0:x[0
  setInterval(tPoll,1000);
  window.addEventListener('resize',draw);
 })();
-</script><script>(function(){
+</script><style>
+#tv{position:fixed;inset:0;z-index:99;background:#131722;color:#d1d4dc;display:flex;flex-direction:column;font:13px sans-serif}
+#tv button,#tv select{width:auto;margin:0;padding:8px 10px;background:#2a2e39;color:#d1d4dc;border:0;border-radius:6px;font-size:13px}
+#tv .tbar{display:flex;gap:6px;padding:6px;overflow-x:auto;white-space:nowrap;flex:none;align-items:center}
+#tv .on{background:#2962ff;color:#fff}#tv .pane{flex:1;min-height:0;overflow:auto;display:none}#tv .pane.show{display:flex;flex-direction:column}
+#tv canvas{flex:1;min-height:0;width:100%;touch-action:none}#tv table{width:100%;border-collapse:collapse;flex:none}#tv td{padding:6px;border-bottom:1px solid #2a2e39}
+#tv details{border:1px solid #2a2e39;margin:6px;padding:8px;flex:none}#tv label{display:flex;justify-content:space-between;padding:6px 0}#tv input[type=number]{width:80px;background:#1e222d;color:#fff;border:1px solid #444}
+#tvback{position:fixed;right:10px;top:8px;z-index:98;width:auto;padding:8px 12px}
+</style>
+<button id=tvback onclick="tvShow(1)">Chart</button>
+<div id=tv>
+<div class=tbar><select id=gb_s><option value=cryBTCUSD>BTCUSD<option value=frxXAUUSD>XAUUSD</select><select id=gb_f><option value=60>1m<option value=300 selected>5m<option value=900>15m<option value=3600>1h</select><b id=gb_tr></b><span id=gb_msg>Loading</span></div>
+<div class="pane show" id=p0><div class=tbar id=ind></div><div class=tbar id=ohlc style="padding:0 6px"></div><canvas id=gb_v></canvas>
+<div class=tbar><button onclick="gbz(.7)">Zoom in</button><button onclick="gbz(1.4)">Zoom out</button><button onclick="tvLive()">Latest</button><button onclick="tvShow(0)" style="margin-left:auto;background:#089981">Trade</button></div></div>
+<div class=pane id=p1><table id=gb_res></table><table id=log></table></div>
+<div class=pane id=p2><div id=gb_cf></div><div class=tbar><button class=on onclick="gbsave()">Save for this chart</button><button onclick="gbreset()">Default</button></div></div>
+<div class=tbar id=nav><button class=on onclick="tvTab(0)">Chart</button><button onclick="tvTab(1)">Strategy tester</button><button onclick="tvTab(2)">Settings</button><button onclick="tvShow(0)">Account</button></div>
+</div>
+<script>(function(){function $2(i){return document.getElementById(i)}
+
 var K=[],D=[],ev=[],cnt=120,off=0,px=null,COL={EA:'#2a9d4b',ST:'#2962ff',BB:'#8bc34a',TR:'#999',LR:'#e040fb',SMC:'#00bcd4'};
 function $(i){return document.getElementById('gb_'+i)}
 function key(){return 'gb.'+$('s').value+'.'+$('f').value}
@@ -1221,23 +1239,32 @@ function onEv(ch,j){if(ch!=='tc')return;var m=typeof j==='string'?JSON.parse(j):
  K=m.candles.slice(0,-1).map(function(x){return [x.epoch,+x.open,+x.high,+x.low,+x.close]});calc()}
 function calc(){if(!K.length)return;var out=Bot.gbRun(K.map(String).join(';'),ser(S));D=[];ev=[];var rows='<tr><td>Code<td>Win<td>Loss<td>Net R<td>Points';
  out.split('\n').forEach(function(line){var a=line.split(',');if(a[0]==='C')D.push([+a[1],+a[2],+a[3]]);else if(a[0]==='R')rows+='<tr><td>'+a.slice(1).join('<td>');else if(a[0])ev.push(a)});
- $('res').innerHTML=rows;var t=D.length?D[D.length-1][2]:0;$('tr').textContent='TREND: '+(t>0?'UP':t<0?'DOWN':'NEUTRAL');$('msg').textContent=out?'Updated':'Could not calculate, check settings';draw()}
-function draw(){var v=$('v'),W=v.width=v.clientWidth*2,H=v.height=v.clientHeight*2,g=v.getContext('2d');if(!D.length)return;
+ $('res').innerHTML=rows;var lg='<tr><td>Time<td>Code<td>Result<td>Exit';ev.filter(function(e){return e[0]==='X'}).sort(function(x,y){return y[1]-x[1]}).slice(0,40).forEach(function(e){lg+='<tr><td>'+new Date(K[+e[1]][0]*1000).toLocaleString()+'<td>'+e[2]+'<td>'+(+e[3]?'Win':'Loss')+' '+e[5]+'<td>'+(+e[4]).toFixed(2)});$2('log').innerHTML=lg;var t=D.length?D[D.length-1][2]:0;$('tr').textContent='TREND: '+(t>0?'UP':t<0?'DOWN':'NEUTRAL');$('msg').textContent=out?'Updated':'Could not calculate, check settings';draw()}
+function draw(){var v=$('v'),W=v.width=v.clientWidth*2,H=v.height=v.clientHeight*2,g=v.getContext('2d');if(!D.length||!W)return;
  off=Math.max(0,Math.min(off,K.length-cnt));var a=K.length-cnt-off|0,b=a+cnt,S=K.slice(Math.max(0,a),b),hi=Math.max.apply(0,S.map(function(x){return x[2]})),lo=Math.min.apply(0,S.map(function(x){return x[3]})),w=(W-90)/cnt;
  function X(i){return (i-a+.5)*w}function Y(p){return 30+(hi-p)/(hi-lo||1)*(H-60)}
  function line(x1,y1,x2,y2,c,n){g.strokeStyle=c;g.lineWidth=n||2;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
  function txt(s,x,y,c){g.fillStyle=c;g.fillText(s,x,y)}g.font='18px sans-serif';g.textAlign='center';
  for(var i=Math.max(1,a);i<b;i++){var k=K[i],c=k[4]>=k[1]?'#26a69a':'#ef5350';line(X(i),Y(k[2]),X(i),Y(k[3]),c);line(X(i),Y(k[1]),X(i),Y(k[4])+1,c,w*.7);
-  line(X(i-1),Y(D[i-1][0]),X(i),Y(D[i][0]),'orange');line(X(i-1),Y(D[i-1][1]),X(i),Y(D[i][1]),D[i][2]>0?'#0c0':D[i][2]<0?'#f33':'#888',4)}
+  if(SH.ema)line(X(i-1),Y(D[i-1][0]),X(i),Y(D[i][0]),'orange');if(SH.trend)line(X(i-1),Y(D[i-1][1]),X(i),Y(D[i][1]),D[i][2]>0?'#0c0':D[i][2]<0?'#f33':'#888',4)}
  var stack={};ev.forEach(function(e){var i=+e[1];if(i<a||i>=b)return;var k=e[2],x=X(i);
-  if(e[0]==='S')line(x-w/2,Y(+e[3]),x+w/2,Y(+e[3]),'#f44');
-  else if(e[0]==='N')txt(k+e[4],x,Y(+e[3]),'#ff0');
-  else if(e[0]==='E'){var up=+e[3]>0,s=stack[i+'|'+up]=(stack[i+'|'+up]||0)+1;txt((up?'▲BUY ':'▼SELL ')+k,x,Y(up?K[i][3]:K[i][2])+(up?22:-10)*s,COL[k])}
+  if(e[0]==='S'&&SH.sl)line(x-w/2,Y(+e[3]),x+w/2,Y(+e[3]),'#f44');
+  else if(e[0]==='S'){}else if(e[0]==='N'){if(SH.num)txt(k+e[4],x,Y(+e[3]),'#ff0')}
+  else if(!SH.marks){}else if(e[0]==='E'){var up=+e[3]>0,s=stack[i+'|'+up]=(stack[i+'|'+up]||0)+1;txt((up?'▲BUY ':'▼SELL ')+k,x,Y(up?K[i][3]:K[i][2])+(up?22:-10)*s,COL[k])}
   else txt((+e[3]?'WIN ':'LOSS ')+k+' '+e[5],x,Y(+e[4]),+e[3]?'#0f0':'#f66')});
- g.textAlign='right';[hi,(hi+lo)/2,lo,K[K.length-1][4]].forEach(function(p){txt(p.toFixed(2),W,Y(p),'#ccc')})}
+ g.textAlign='right';[hi,(hi+lo)/2,lo,K[K.length-1][4]].forEach(function(p){txt(p.toFixed(2),W,Y(p),'#ccc')})
+ if(cx!==null){var q=Math.max(a,Math.min(b-1,a+(cx*2/w|0))),o=K[q];line(X(q),0,X(q),H,'#888',1);$2('ohlc').textContent=new Date(o[0]*1000).toLocaleString()+'  O '+o[1]+'  H '+o[2]+'  L '+o[3]+'  C '+o[4]}else $2('ohlc').textContent=''}
 function z(m){cnt=Math.max(30,Math.min(600,cnt*m|0));draw()}
-$('v').ontouchstart=function(e){px=e.touches[0].clientX};
-$('v').ontouchmove=function(e){var x=e.touches[0].clientX,s=(x-px)/($('v').clientWidth/cnt);if(Math.abs(s)>=1){off+=s|0;px=x;draw()}};
+var pd=0,sx=0,cx=null,hold,SH={ema:1,trend:1,marks:1,sl:1,num:0};
+var V=$('v');function dist(t){return Math.abs(t[0].clientX-t[1].clientX)+1}
+V.ontouchstart=function(e){var t=e.touches;clearTimeout(hold);if(t.length>1){pd=dist(t);return}px=sx=t[0].clientX;cx=null;draw();hold=setTimeout(function(){cx=sx;draw()},350)};
+V.ontouchmove=function(e){e.preventDefault();var t=e.touches;if(t.length>1){clearTimeout(hold);var n=dist(t);if(pd)z(pd/n);pd=n;return}var x=t[0].clientX;if(cx!==null){cx=x;draw();return}
+ if(Math.abs(x-sx)>8)clearTimeout(hold);var m=(x-px)/(V.clientWidth/cnt);if(Math.abs(m)>=1){off+=m|0;px=x;draw()}};
+V.ontouchend=function(){clearTimeout(hold);pd=0};
+[['ema','EMA 200'],['trend','Trend line'],['marks','Signals'],['sl','Stop loss'],['num','Trail numbers']].forEach(function(n){var c=document.createElement('button');c.textContent=n[1];c.className=SH[n[0]]?'on':'';c.onclick=function(){SH[n[0]]^=1;c.className=SH[n[0]]?'on':'';draw()};$2('ind').appendChild(c)});
 $('s').onchange=$('f').onchange=function(){K=[];D=[];draw();load()};window.gbEv=function(d){onEv('tc',d)};window.gbz=z;window.gbsave=save;window.gbreset=reset;setInterval(fetch_,30000);load();
-})();</script>
+
+window.tvLive=function(){off=0;cx=null;draw()};
+window.tvShow=function(v){$2('tv').style.display=v?'flex':'none';if(v){draw()}else{var b=$2('n_trade');if(b)b.click()}};
+window.tvTab=function(n){[0,1,2].forEach(function(i){$2('p'+i).className='pane'+(i===n?' show':'');$2('nav').children[i].className=i===n?'on':''});draw()};})();</script>
 </body></html>
